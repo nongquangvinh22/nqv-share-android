@@ -50,6 +50,23 @@ class HotspotNetworkTest {
         )
     }
 
+    @Test
+    fun bothWifiAndDownloadPayloadsFitIntoQrCodes() {
+        val wifi = ShareQrPayload.wifi("NQV Share", "12345678")
+        val link = ShareQrPayload.link(
+            "192.168.49.1",
+            "0123456789abcdef0123456789abcdef"
+        )
+        val writer = com.google.zxing.qrcode.QRCodeWriter()
+        val hints = mapOf(com.google.zxing.EncodeHintType.MARGIN to 4)
+
+        listOf(wifi, link).forEach { payload ->
+            val matrix = writer.encode(payload, com.google.zxing.BarcodeFormat.QR_CODE, 420, 420, hints)
+            org.junit.Assert.assertEquals(420, matrix.width)
+            org.junit.Assert.assertEquals(420, matrix.height)
+        }
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun refusesToCreateLinkWithNonPrivateIp() {
         ShareQrPayload.link("8.8.8.8", "0123456789abcdef0123456789abcdef")
