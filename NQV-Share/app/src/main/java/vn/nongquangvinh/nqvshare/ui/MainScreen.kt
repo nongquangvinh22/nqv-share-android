@@ -221,6 +221,18 @@ fun MainScreen(
                             else -> "Đã truyền xong"
                         }
                     )
+                    if (activeCount > 0) {
+                        val aggregateBytesPerSecond = activity.transfers
+                            .filter { !it.finished }
+                            .sumOf { it.speedBytesPerSecond }
+                        Text(
+                            "Tổng tốc độ các kết nối: ${formatRate(aggregateBytesPerSecond)}",
+                            color = Color(0xFFDCE5FF),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
                     GlassCard {
                         Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
                             activity.transfers.forEach { transfer ->
