@@ -214,7 +214,7 @@ class HotspotController(context: Context) {
                 .setPassphrase(password, SoftApConfiguration.SECURITY_TYPE_WPA2_PSK)
             // BAND_5GHZ and Builder.setBand were added in API 36. Resolve them
             // reflectively so the app can still compile against SDK 35.
-            builder.javaClass.getMethod("setBand", Int::class.javaPrimitiveType)
+            builder.javaClass.getMethod("setBand", Int::class.javaPrimitiveType!!)
                 .invoke(builder, SOFT_AP_BAND_5GHZ)
             val config = builder.build()
             val callbackExecutor = Executor { command -> mainHandler.post(command) }
@@ -234,7 +234,10 @@ class HotspotController(context: Context) {
     private fun readWifiBand(
         reservation: WifiManager.LocalOnlyHotspotReservation
     ): String {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return "Android tự chọn"
+        // Public band selection/identifiers are only available from API 36.
+        // Older releases still let us read a reservation's configuration, but
+        // cannot reliably map it to a public band enum, so do not guess.
+        if (Build.VERSION.SDK_INT < 36) return "Android tự chọn"
         return try {
             val band = reservation.softApConfiguration.band
             // API 36 SoftApConfiguration band bit values: 2 GHz = 1, 5 GHz = 2.
