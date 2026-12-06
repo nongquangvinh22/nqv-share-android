@@ -83,6 +83,9 @@ private val White = Color(0xFFF6F7FF)
 private val Muted = Color(0xFFB8C2DF)
 private val Glass = Color.White.copy(alpha = 0.105f)
 private val GlassLine = Color.White.copy(alpha = 0.19f)
+private val ButtonGlass = Color(0xFF26385D).copy(alpha = .96f)
+private val ButtonGlassBorder = Color(0xFFD5E2FF).copy(alpha = .72f)
+private val ButtonGlassShine = Color.White.copy(alpha = .28f)
 
 @Composable
 fun MainScreen(
@@ -138,7 +141,11 @@ fun MainScreen(
                             Text("Cần chú ý", color = White, fontWeight = FontWeight.Bold)
                             Text(activity.errorText.orEmpty(), color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                         }
-                        TextButton(onClick = onClearError) { Text("Đóng") }
+                        TextButton(
+                            onClick = onClearError,
+                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(ButtonGlass).border(1.dp, ButtonGlassBorder, RoundedCornerShape(12.dp)).testTag("dismiss_error_button"),
+                            colors = ButtonDefaults.textButtonColors(contentColor = White)
+                        ) { Text("Đóng", fontWeight = FontWeight.SemiBold) }
                     }
                 }
             }
@@ -168,8 +175,11 @@ fun MainScreen(
                     onClick = onPickFiles,
                     modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(54.dp).testTag("add_file_button"),
                     shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = .28f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = White)
+                    border = BorderStroke(1.dp, Brush.linearGradient(listOf(ButtonGlassShine, ButtonGlassBorder, Color(0xFF9DB4FF).copy(alpha = .78f)))),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = ButtonGlass,
+                        contentColor = White
+                    )
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(8.dp))
@@ -181,13 +191,13 @@ fun MainScreen(
                 Button(
                     onClick = onStartSharing,
                     enabled = !activity.isStarting && activity.selectedFiles.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth().height(58.dp).shadow(18.dp, RoundedCornerShape(22.dp), ambientColor = Color(0xFF829BFF).copy(alpha = .24f)),
+                    modifier = Modifier.fillMaxWidth().height(58.dp).shadow(20.dp, RoundedCornerShape(22.dp), ambientColor = Color(0xFF829BFF).copy(alpha = .34f)).border(1.dp, ButtonGlassShine, RoundedCornerShape(22.dp)).testTag("start_share_button"),
                     shape = RoundedCornerShape(22.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFB9C8FF),
-                        contentColor = Color(0xFF18234A),
-                        disabledContainerColor = Color.White.copy(alpha = .16f),
-                        disabledContentColor = Muted
+                        containerColor = Color(0xFF435FAE).copy(alpha = .98f),
+                        contentColor = Color(0xFFFFFFFF),
+                        disabledContainerColor = Color(0xFF263149).copy(alpha = .96f),
+                        disabledContentColor = Color(0xFFB4BED4)
                     )
                 ) {
                     Icon(Icons.Outlined.Wifi, contentDescription = null)
@@ -252,7 +262,13 @@ fun MainScreen(
                     Text("© Nông Quang Vinh", color = White, fontWeight = FontWeight.SemiBold)
                 }
             },
-            confirmButton = { TextButton(onClick = { showAbout = false }) { Text("Đóng") } }
+            confirmButton = {
+                TextButton(
+                    onClick = { showAbout = false },
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(ButtonGlass).border(1.dp, ButtonGlassBorder, RoundedCornerShape(12.dp)).testTag("close_about_button"),
+                    colors = ButtonDefaults.textButtonColors(contentColor = White)
+                ) { Text("Đóng", fontWeight = FontWeight.SemiBold) }
+            }
         )
     }
 }
@@ -276,7 +292,13 @@ private fun Header(onAbout: () -> Unit) {
             Text("NQV SHARE", color = Color(0xFFC0CDF3), fontSize = 10.sp, letterSpacing = 2.4.sp, fontWeight = FontWeight.Bold)
             Text("Chia sẻ thật dễ dàng", color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         }
-        IconButton(onClick = onAbout, modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = .09f)).border(1.dp, GlassLine, CircleShape)) {
+        IconButton(
+            onClick = onAbout,
+            modifier = Modifier.size(43.dp).shadow(10.dp, CircleShape).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFF405782).copy(alpha = .96f), Color(0xFF202F50).copy(alpha = .96f))))
+                .border(1.dp, ButtonGlassBorder, CircleShape)
+                .testTag("about_button")
+        ) {
             Icon(Icons.Outlined.Info, contentDescription = "Giới thiệu", tint = White)
         }
     }
@@ -369,7 +391,7 @@ private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop
             }
             Text("Đường dẫn tải", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = .20f)).border(1.dp, Color.White.copy(alpha = .12f), RoundedCornerShape(14.dp)).padding(start = 12.dp, end = 5.dp, top = 6.dp, bottom = 6.dp).testTag("download_link_row"),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Color(0xFF101B33).copy(alpha = .94f)).border(1.dp, Color(0xFF9DB9F2).copy(alpha = .46f), RoundedCornerShape(15.dp)).padding(start = 12.dp, end = 5.dp, top = 6.dp, bottom = 6.dp).testTag("download_link_row"),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -381,13 +403,19 @@ private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop
                     maxLines = 3,
                     overflow = TextOverflow.Clip
                 )
-                IconButton(onClick = { onCopy(ready.url) }) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Sao chép liên kết", tint = White, modifier = Modifier.size(18.dp)) }
+                IconButton(
+                    onClick = { onCopy(ready.url) },
+                    modifier = Modifier.size(42.dp).shadow(8.dp, CircleShape).clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Color(0xFF526B9E), Color(0xFF283A60))))
+                        .border(1.dp, ButtonGlassBorder, CircleShape)
+                        .testTag("copy_url_button")
+                ) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Sao chép liên kết", tint = White, modifier = Modifier.size(18.dp)) }
             }
             Button(
                 onClick = onStop,
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp).shadow(14.dp, RoundedCornerShape(17.dp)).border(1.dp, Color(0xFFFFD9E2).copy(alpha = .60f), RoundedCornerShape(17.dp)).testTag("stop_share_button"),
                 shape = RoundedCornerShape(17.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEC6E83), contentColor = Color.White)
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8E3E58).copy(alpha = .98f), contentColor = Color.White)
             ) {
                 Icon(Icons.Outlined.StopCircle, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
@@ -454,7 +482,13 @@ private fun CredentialRow(label: String, value: String, onCopy: (String) -> Unit
             Text(label, color = Muted, fontSize = 11.sp)
             Text(value, color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
         }
-        IconButton(onClick = { onCopy(value) }) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Sao chép $label", tint = Color(0xFFCBD6FF), modifier = Modifier.size(18.dp)) }
+        IconButton(
+            onClick = { onCopy(value) },
+            modifier = Modifier.size(40.dp).shadow(7.dp, CircleShape).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFF526B9E), Color(0xFF283A60))))
+                .border(1.dp, ButtonGlassBorder, CircleShape)
+                .testTag(if (label == "Tên Wi‑Fi") "copy_ssid_button" else "copy_password_button")
+        ) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Sao chép $label", tint = Color.White, modifier = Modifier.size(18.dp)) }
     }
 }
 
@@ -477,7 +511,13 @@ private fun SelectedFileRow(file: SharedFile, onRemove: () -> Unit) {
             Text(file.name, color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp, modifier = Modifier.testTag("selected_file_name"))
             Text(if (file.size >= 0) formatBytes(file.size) else "Dung lượng không xác định", color = Muted, fontSize = 11.sp, modifier = Modifier.testTag("selected_file_size"))
         }
-        TextButton(onClick = onRemove) { Text("Xóa", color = Color(0xFFFFB7C4), fontSize = 12.sp) }
+        TextButton(
+            onClick = onRemove,
+            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF65334A).copy(alpha = .96f))
+                .border(1.dp, Color(0xFFFFC5D3).copy(alpha = .68f), RoundedCornerShape(12.dp))
+                .testTag("remove_file_button"),
+            colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
+        ) { Text("Xóa", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
     }
 }
 
