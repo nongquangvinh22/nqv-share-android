@@ -655,7 +655,7 @@ class ShareHttpServer(
 
                 if (contentLength >= 0L) {
                     writer.print("Content-Length: $contentLength\r\n")
-                } else {
+                } else if (getRequestMethod() != Method.HEAD) {
                     writer.print("Transfer-Encoding: chunked\r\n")
                 }
                 if (!headers.containsKey("connection")) {
@@ -696,6 +696,7 @@ class ShareHttpServer(
                 succeeded = true
             } catch (error: IOException) {
                 android.util.Log.w("NQV-Share", "Kết nối tải tệp bị ngắt: ${error.message}")
+                closeConnection(true)
             } finally {
                 finish(succeeded)
             }
