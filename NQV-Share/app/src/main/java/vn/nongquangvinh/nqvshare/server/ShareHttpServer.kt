@@ -11,15 +11,32 @@ import fi.iki.elonen.NanoHTTPD
 import org.json.JSONArray
 import org.json.JSONObject
 import vn.nongquangvinh.nqvshare.data.SharedFile
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FilterInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.io.OutputStream
+import java.io.OutputStreamWriter
+import java.io.PrintWriter
 import java.io.IOException
+import java.io.EOFException
 import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedDeque
+import java.util.concurrent.ThreadFactory
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -38,8 +55,25 @@ class ShareHttpServer(
         val id: String,
         val name: String,
         val total: Long,
+        val startedAtNanos: Long = System.nanoTime(),
         val sent: AtomicLong = AtomicLong(0L)
-    )
+    ) {
+        fun snapshot(nowNanos: Long, complete: Boolean): vn.nongquangvinh.nqvshare.data.TransferProgress {
+            val elapsedNanos = (nowNanos - startedAtNanos).coerceAtLeast(1L)
+            val bytes = sent.get()
+            val rate = (bytes.toDouble() * 1_000_000_000.0 / elapsedNanos.toDouble())
+                .toLong().coerceAtLeast(0L)
+            return vn.nongquangvinh.nqvshare.data.TransferProgress(
+                id = id,
+                name = name,
+                sent = bytes,
+                total = total,
+                speedBytesPerSecond = rate,
+                elapsedMillis = elapsedNanos / 1_000_000L,
+                complete = complete
+            )
+        }
+    }
 
     private data class ByteRange(val start: Long, val endInclusive: Long) {
         val length: Long get() = endInclusive - start + 1L
@@ -52,7 +86,13 @@ class ShareHttpServer(
     }
 
     private val activeTransfers = ConcurrentHashMap<String, ActiveTransfer>()
+    private val completedTransfers = ConcurrentLinkedDeque<vn.nongquangvinh.nqvshare.data.TransferProgress>()
     private val resolver: ContentResolver = appContext.contentResolver
+
+    init {
+        // Keep simultaneous range/file downloads, but bound request threads and memory.
+        setAsyncRunner(BoundedTransferRunner())
+    }
     private val thumbnailDirectory = File(
         appContext.cacheDir,
         "nqv-share-thumbnails-${UUID.randomUUID()}"
@@ -67,15 +107,12 @@ class ShareHttpServer(
         }
     }
 
-    fun progressSnapshot(): List<vn.nongquangvinh.nqvshare.data.TransferProgress> =
-        activeTransfers.values.map {
-            vn.nongquangvinh.nqvshare.data.TransferProgress(
-                id = it.id,
-                name = it.name,
-                sent = it.sent.get(),
-                total = it.total
-            )
-        }.sortedBy { it.name.lowercase() }
+    fun progressSnapshot(): List<vn.nongquangvinh.nqvshare.data.TransferProgress> {
+        val now = System.nanoTime()
+        val active = activeTransfers.values.map { it.snapshot(now, complete = false) }
+            .sortedBy { it.name.lowercase() }
+        return active + completedTransfers.toList()
+    }
 
     override fun serve(session: IHTTPSession): Response {
         if (session.method != Method.GET && session.method != Method.HEAD) {
@@ -93,7 +130,7 @@ class ShareHttpServer(
                 session.uri == "/api/files" -> filesResponse()
                 session.uri == "/api/progress" -> progressResponse()
                 session.uri.startsWith("/preview/") -> previewResponse(session)
-                session.uri.startsWith("/download/") -> downloadOne(session.uri.substringAfterLast('/'))
+                session.uri.startsWith("/download/") -> downloadOne(session)
                 session.uri == "/download-all.zip" -> downloadZip()
                 else -> textResponse(Response.Status.NOT_FOUND, "Không tìm thấy đường dẫn này.")
             }
@@ -244,18 +281,28 @@ class ShareHttpServer(
         return scaled
     }
 
-    private fun inlineMediaResponse(session: IHTTPSession, item: SharedFile): Response {
-        if (!item.mimeType.startsWith("image/") && !item.mimeType.startsWith("video/")) {
-            return textResponse(Response.Status.NOT_FOUND, "Chỉ ảnh và video mới có thể xem trước.")
-        }
+    private fun inlineMediaResponse(session: IHTTPSession, item: SharedFile): Response =
+        fileResponse(session, item, disposition = "inline")
 
+    /**
+     * Serves the original URI directly. Both preview and download endpoints share
+     * the same range engine, so browsers and download managers can resume or fetch
+     * separate byte ranges in parallel without creating a transformed copy.
+     */
+    private fun fileResponse(
+        session: IHTTPSession,
+        item: SharedFile,
+        disposition: String
+    ): Response {
         val total = knownFileSize(item)
         if (total <= 0L) {
-            return textResponse(Response.Status.SERVICE_UNAVAILABLE, "Không đọc được dung lượng tệp để phát xem trước.")
+            return textResponse(
+                Response.Status.SERVICE_UNAVAILABLE,
+                "Không đọc được dung lượng tệp để truyền theo luồng. Hãy chọn lại tệp trong bộ nhớ thiết bị."
+            )
         }
 
-        val rangeHeader = session.headers["range"]
-        val rangeResult = parseByteRange(rangeHeader, total)
+        val rangeResult = parseByteRange(session.headers["range"], total)
         if (rangeResult is RangeResult.Invalid) {
             val response = newFixedLengthResponse(
                 Response.Status.RANGE_NOT_SATISFIABLE,
@@ -270,32 +317,40 @@ class ShareHttpServer(
         val range = when (rangeResult) {
             is RangeResult.Valid -> rangeResult.range
             RangeResult.Full -> null
-            RangeResult.Invalid -> return textResponse(Response.Status.RANGE_NOT_SATISFIABLE, "Khoảng dữ liệu yêu cầu không hợp lệ.")
+            RangeResult.Invalid -> return textResponse(
+                Response.Status.RANGE_NOT_SATISFIABLE,
+                "Khoảng dữ liệu yêu cầu không hợp lệ."
+            )
         }
         val start = range?.start ?: 0L
         val length = range?.length ?: total
-        val source = resolver.openInputStream(item.uri)
+        val rawSource = resolver.openInputStream(item.uri)
             ?: return textResponse(Response.Status.NOT_FOUND, "Không thể mở tệp gốc trên máy gửi.")
+        val bufferedSource = BufferedInputStream(rawSource, TRANSFER_BUFFER_BYTES)
 
         try {
-            skipExactly(source, start)
+            skipExactly(bufferedSource, start)
         } catch (e: Exception) {
-            source.close()
+            bufferedSource.close()
             throw e
         }
 
-        val bounded = BoundedInputStream(source, length)
+        val bounded = BoundedInputStream(bufferedSource, length)
         val status = if (range != null) Response.Status.PARTIAL_CONTENT else Response.Status.OK
-        val response = newFixedLengthResponse(
-            status,
-            safeMimeType(item.mimeType),
-            bounded,
-            length
+        val response = trackedResponse(
+            name = item.name,
+            mime = safeMimeType(item.mimeType),
+            total = length,
+            source = bounded,
+            status = status
         )
         response.addHeader("Accept-Ranges", "bytes")
         response.addHeader("X-Content-Type-Options", "nosniff")
         response.addHeader("Cache-Control", "private, no-store")
-        response.addHeader("Content-Disposition", "inline; filename*=UTF-8''${encodeHeader(item.name)}")
+        response.addHeader(
+            "Content-Disposition",
+            "$disposition; filename*=UTF-8''${encodeHeader(item.name)}"
+        )
         if (range != null) {
             response.addHeader("Content-Range", "bytes ${range.start}-${range.endInclusive}/$total")
         }
@@ -375,11 +430,11 @@ class ShareHttpServer(
         }
     }
 
-    private fun downloadOne(rawId: String): Response {
+    private fun downloadOne(session: IHTTPSession): Response {
+        val rawId = session.uri.substringAfterLast('/')
         val index = rawId.toIntOrNull() ?: return textResponse(Response.Status.NOT_FOUND, "Tệp không hợp lệ.")
         val item = files.getOrNull(index) ?: return textResponse(Response.Status.NOT_FOUND, "Không tìm thấy tệp.")
-        val source = resolver.openInputStream(item.uri) ?: return textResponse(Response.Status.NOT_FOUND, "Không thể mở tệp này trên máy gửi.")
-        return trackedDownload(item.name, item.mimeType.ifBlank { "application/octet-stream" }, item.size, source)
+        return fileResponse(session, item, disposition = "attachment")
     }
 
     private fun downloadZip(): Response {
@@ -427,36 +482,187 @@ class ShareHttpServer(
     }
 
     private fun trackedDownload(name: String, mime: String, total: Long, source: InputStream): Response {
-        val id = UUID.randomUUID().toString()
-        val tracker = ActiveTransfer(id, name, total.coerceAtLeast(0L))
-        activeTransfers[id] = tracker
-        val wrapped = object : FilterInputStream(source) {
-            override fun read(): Int {
-                val value = super.read()
-                if (value >= 0) tracker.sent.incrementAndGet()
-                return value
-            }
-
-            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-                val count = super.read(buffer, offset, length)
-                if (count > 0) tracker.sent.addAndGet(count.toLong())
-                return count
-            }
-
-            override fun close() {
-                try { super.close() } finally { activeTransfers.remove(id) }
-            }
-        }
-
-        val response = if (total > 0L) {
-            newFixedLengthResponse(Response.Status.OK, mime, wrapped, total)
-        } else {
-            newChunkedResponse(Response.Status.OK, mime, wrapped)
-        }
+        val buffered = BufferedInputStream(source, TRANSFER_BUFFER_BYTES)
+        val response = trackedResponse(
+            name = name,
+            mime = mime,
+            total = total.coerceAtLeast(0L),
+            source = buffered,
+            status = Response.Status.OK
+        )
         response.addHeader("Content-Disposition", "attachment; filename*=UTF-8''${encodeHeader(name)}")
         response.addHeader("X-Content-Type-Options", "nosniff")
         response.addHeader("Cache-Control", "no-store")
         return response
+    }
+
+    private fun trackedResponse(
+        name: String,
+        mime: String,
+        total: Long,
+        source: InputStream,
+        status: Response.IStatus
+    ): BufferedTransferResponse {
+        val tracker = ActiveTransfer(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            total = total.coerceAtLeast(0L)
+        )
+        activeTransfers[tracker.id] = tracker
+
+        return BufferedTransferResponse(
+            status = status,
+            mimeType = mime,
+            data = source,
+            contentLength = total,
+            onBytesWritten = { count -> tracker.sent.addAndGet(count.toLong()) },
+            onFinished = { succeeded ->
+                activeTransfers.remove(tracker.id)
+                val completed = tracker.snapshot(System.nanoTime(), complete = succeeded)
+                completedTransfers.addFirst(completed)
+                while (completedTransfers.size > MAX_COMPLETED_TRANSFERS) {
+                    completedTransfers.pollLast()
+                }
+            }
+        )
+    }
+
+    /**
+     * NanoHTTPD 2.3.1 copies bodies in 16 KiB loops. This response keeps its
+     * HTTP framing but uses 256 KiB reads/writes and a buffered socket stream.
+     */
+    private class BufferedTransferResponse(
+        status: Response.IStatus,
+        mimeType: String,
+        data: InputStream,
+        private val contentLength: Long,
+        private val onBytesWritten: (Int) -> Unit,
+        private val onFinished: (Boolean) -> Unit
+    ) : Response(status, mimeType, data, contentLength) {
+        private val headers = LinkedHashMap<String, Pair<String, String>>()
+        private val finishOnce = AtomicBoolean(false)
+
+        override fun addHeader(name: String, value: String) {
+            super.addHeader(name, value)
+            headers[name.lowercase(Locale.ROOT)] = name to value
+        }
+
+        override fun send(outputStream: OutputStream) {
+            val socketOutput = BufferedOutputStream(outputStream, SOCKET_BUFFER_BYTES)
+            var succeeded = false
+            try {
+                val statusLine = getStatus()
+                    ?: throw IOException("HTTP response không có status.")
+                val writer = PrintWriter(OutputStreamWriter(socketOutput, StandardCharsets.UTF_8), false)
+                writer.print("HTTP/1.1 ${statusLine.description}\r\n")
+                getMimeType()?.let { writer.print("Content-Type: $it\r\n") }
+                val date = SimpleDateFormat(
+                    "E, dd MMM yyyy HH:mm:ss 'GMT'",
+                    Locale.US
+                ).apply { timeZone = TimeZone.getTimeZone("GMT") }.format(Date())
+                if (!headers.containsKey("date")) writer.print("Date: $date\r\n")
+
+                headers.values.forEach { (key, value) ->
+                    if (!key.equals("content-length", ignoreCase = true) &&
+                        !key.equals("transfer-encoding", ignoreCase = true)
+                    ) {
+                        writer.print("$key: $value\r\n")
+                    }
+                }
+
+                if (contentLength >= 0L) {
+                    writer.print("Content-Length: $contentLength\r\n")
+                } else {
+                    writer.print("Transfer-Encoding: chunked\r\n")
+                }
+                if (!headers.containsKey("connection")) {
+                    writer.print("Connection: keep-alive\r\n")
+                }
+                writer.print("\r\n")
+                writer.flush()
+
+                if (getRequestMethod() != Method.HEAD) {
+                    val input = getData() ?: throw EOFException("Không có luồng dữ liệu.")
+                    val buffer = ByteArray(TRANSFER_BUFFER_BYTES)
+                    if (contentLength >= 0L) {
+                        var remaining = contentLength
+                        while (remaining > 0L) {
+                            val wanted = minOf(buffer.size.toLong(), remaining).toInt()
+                            val count = input.read(buffer, 0, wanted)
+                            if (count < 0) throw EOFException("Luồng tệp kết thúc sớm hơn Content-Length.")
+                            if (count == 0) continue
+                            socketOutput.write(buffer, 0, count)
+                            onBytesWritten(count)
+                            remaining -= count.toLong()
+                        }
+                    } else {
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (count == 0) continue
+                            socketOutput.write(Integer.toHexString(count).toByteArray(StandardCharsets.US_ASCII))
+                            socketOutput.write(CRLF)
+                            socketOutput.write(buffer, 0, count)
+                            socketOutput.write(CRLF)
+                            onBytesWritten(count)
+                        }
+                        socketOutput.write(CHUNKED_END)
+                    }
+                }
+                socketOutput.flush()
+                succeeded = true
+            } catch (error: IOException) {
+                android.util.Log.w("NQV-Share", "Kết nối tải tệp bị ngắt: ${error.message}")
+            } finally {
+                finish(succeeded)
+            }
+        }
+
+        override fun close() {
+            try {
+                super.close()
+            } finally {
+                finish(false)
+            }
+        }
+
+        private fun finish(success: Boolean) {
+            if (finishOnce.compareAndSet(false, true)) onFinished(success)
+        }
+    }
+
+    /**
+     * Reuse a small worker pool for parallel file/range requests instead of
+     * creating an unbounded new thread for every connection.
+     */
+    private class BoundedTransferRunner : NanoHTTPD.AsyncRunner {
+        private val clients = ConcurrentHashMap.newKeySet<NanoHTTPD.ClientHandler>()
+        private val executor = ThreadPoolExecutor(
+            CORE_TRANSFER_THREADS,
+            MAX_TRANSFER_THREADS,
+            30L,
+            TimeUnit.SECONDS,
+            ArrayBlockingQueue(TRANSFER_QUEUE_CAPACITY),
+            ThreadFactory { runnable ->
+                Thread(runnable, "NQV-Share-Transfer").apply { isDaemon = true }
+            },
+            ThreadPoolExecutor.CallerRunsPolicy()
+        )
+
+        override fun exec(clientHandler: NanoHTTPD.ClientHandler) {
+            clients.add(clientHandler)
+            executor.execute(clientHandler)
+        }
+
+        override fun closed(clientHandler: NanoHTTPD.ClientHandler) {
+            clients.remove(clientHandler)
+        }
+
+        override fun closeAll() {
+            clients.toList().forEach { it.close() }
+            executor.shutdownNow()
+            clients.clear()
+        }
     }
 
     private fun safeMimeType(value: String): String =
@@ -621,6 +827,14 @@ function createPreviewButton(file){
 
     private companion object {
         const val MAX_THUMBNAIL_EDGE = 512
+        const val TRANSFER_BUFFER_BYTES = 256 * 1024
+        const val SOCKET_BUFFER_BYTES = 256 * 1024
+        const val CORE_TRANSFER_THREADS = 4
+        const val MAX_TRANSFER_THREADS = 8
+        const val TRANSFER_QUEUE_CAPACITY = 24
+        const val MAX_COMPLETED_TRANSFERS = 5
+        val CRLF = "\r\n".toByteArray(StandardCharsets.US_ASCII)
+        val CHUNKED_END = "0\r\n\r\n".toByteArray(StandardCharsets.US_ASCII)
         val RANGE_PATTERN = Regex("^bytes=(\\d*)-(\\d*)$")
     }
 }
