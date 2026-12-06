@@ -73,7 +73,7 @@ class CriticalFlowInstrumentedTest {
                 rejected.disconnect()
             }
         } finally {
-            server.stop()
+            server.stopAndClear()
         }
 
         assertFalse("Máy chủ phải dừng sau khi đóng phiên", server.isAlive)
@@ -180,7 +180,7 @@ class CriticalFlowInstrumentedTest {
                     downloadedBytes
                 )
             } finally {
-                server.stop()
+                server.stopAndClear()
             }
         } finally {
             imageFile.delete()
