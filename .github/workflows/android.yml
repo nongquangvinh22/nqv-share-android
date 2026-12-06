@@ -106,6 +106,9 @@ jobs:
             adb shell wm density 320
             gradle connectedDebugAndroidTest --no-daemon --stacktrace
 
+            echo "=== Kết quả benchmark 1 GiB (Android Emulator loopback; không phải tốc độ Wi-Fi thật) ==="
+            adb shell run-as vn.nongquangvinh.nqvshare cat cache/nqv-share-benchmark.txt
+
             echo "=== Bố cục điện thoại rộng: 420dp (chạy lại layout tests; stress 1 GiB chỉ chạy một lần) ==="
             adb shell wm size 840x1820
             adb shell wm density 320
