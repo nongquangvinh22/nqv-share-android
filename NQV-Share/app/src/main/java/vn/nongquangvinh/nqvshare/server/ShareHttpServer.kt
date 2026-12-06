@@ -498,14 +498,14 @@ main{max-width:820px;margin:auto}
 .file-main{display:flex;align-items:center;gap:13px;min-width:0}
 .preview-button{position:relative;width:112px;height:82px;flex:none;overflow:hidden;padding:0;border-radius:16px;background:rgba(7,14,29,.90);border:1px solid rgba(210,225,255,.52);box-shadow:0 8px 20px #0006,inset 0 1px #ffffff42;cursor:pointer}
 .thumbnail{display:block;width:100%;height:100%;object-fit:cover}
-.play-badge{position:absolute;inset:auto 8px 8px auto;display:grid;place-items:center;width:31px;height:31px;border-radius:50%;background:rgba(9,18,37,.90);border:1px solid rgba(255,255,255,.78);box-shadow:0 3px 12px #0008;color:#fff;font-size:13px}
+.play-badge{position:absolute;inset:auto 8px 8px auto;display:grid;place-items:center;width:31px;height:31px;border-radius:50%;background:rgba(9,18,37,.94);border:1px solid rgba(255,255,255,.82);box-shadow:0 3px 12px #0008;color:#fff;font-size:13px}.preview-hint{position:absolute;inset:auto auto 8px 8px;padding:5px 8px;border-radius:9px;border:1px solid rgba(255,255,255,.62);background:rgba(8,15,31,.92);color:#fff;font-size:10px;font-weight:800;box-shadow:0 3px 10px #0008}
 .preview-fallback{width:100%;height:100%;display:grid;place-items:center;color:#eef3ff;background:linear-gradient(145deg,#30436c,#18233f);font-size:25px}
 .fileicon{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(145deg,rgba(255,255,255,.22),rgba(47,70,112,.72));border:1px solid rgba(216,230,255,.28);font-size:20px;flex:none}
 .fileinfo{min-width:0;flex:1}
 .filename{font-weight:700;overflow-wrap:anywhere;line-height:1.38}
 .filesize{font-size:12px;color:#c3cde5;margin-top:5px}
 .file-actions{display:flex;align-items:center;gap:8px;justify-content:flex-end}
-.glass-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:10px 14px;border-radius:14px;border:1px solid var(--button-line);color:#fff;background:linear-gradient(145deg,rgba(76,99,151,.88),var(--button));box-shadow:0 8px 20px #0005,inset 0 1px rgba(255,255,255,.32);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font:700 13px/1.1 inherit;text-decoration:none;white-space:nowrap;cursor:pointer;transition:transform .16s ease,border-color .16s ease,filter .16s ease}
+.glass-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:10px 14px;border-radius:14px;border:1px solid var(--button-line);color:#fff;background:linear-gradient(145deg,rgba(76,99,151,.88),var(--button));box-shadow:0 8px 20px #0005,inset 0 1px rgba(255,255,255,.32);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font:700 13px/1.1 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer;transition:transform .16s ease,border-color .16s ease,filter .16s ease}
 .glass-action:hover{filter:brightness(1.14);border-color:#e7eeff;transform:translateY(-1px)}
 .glass-action:active{transform:translateY(0) scale(.98)}
 .glass-action:focus-visible,.preview-button:focus-visible{outline:3px solid #dce7ff;outline-offset:3px}
@@ -578,7 +578,8 @@ function createPreviewButton(file){
   const image=document.createElement('img');image.className='thumbnail';image.alt='Ảnh thu nhỏ: '+file.name;image.loading='lazy';image.src=withToken('/preview/'+file.id+'/thumbnail');
   image.onerror=()=>{const fallback=document.createElement('span');fallback.className='preview-fallback';fallback.textContent=file.mime.startsWith('video/')?'▶':'▧';button.replaceChildren(fallback)};
   button.append(image);
-  if(file.mime.startsWith('video/')){const play=document.createElement('span');play.className='play-badge';play.textContent='▶';play.setAttribute('aria-hidden','true');button.append(play)}
+  if(file.mime.startsWith('video/')){const play=document.createElement('span');play.className='play-badge';play.textContent='▶';play.setAttribute('aria-hidden','true');button.append(play);const hint=document.createElement('span');hint.className='preview-hint';hint.textContent='Phát thử';button.append(hint)}
+  else{const hint=document.createElement('span');hint.className='preview-hint';hint.textContent='Mở ảnh';button.append(hint)}
   button.addEventListener('click',()=>openPreview(file));
   return button;
 }
