@@ -372,7 +372,7 @@ private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop
             CredentialRow("Tên Wi‑Fi", ready.ssid, onCopy)
             CredentialRow("Mật khẩu", ready.password, onCopy)
             Text(
-                "Băng tần hiện tại: ${ready.wifiBand}",
+                "Băng tần Android cấu hình: ${ready.wifiBand}",
                 color = Color(0xFFD4E1FF),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
