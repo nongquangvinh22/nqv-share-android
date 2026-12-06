@@ -211,10 +211,15 @@ fun MainScreen(
                     onStop = onStopSharing
                 )
                 if (activity.transfers.isNotEmpty()) {
-                    val activeCount = activity.transfers.count { !it.complete }
+                    val activeCount = activity.transfers.count { !it.finished }
+                    val interruptedCount = activity.transfers.count { it.finished && !it.complete }
                     SectionHeading(
                         "Tiến độ & tốc độ truyền",
-                        if (activeCount > 0) "$activeCount lượt đang truyền" else "Đã truyền xong"
+                        when {
+                            activeCount > 0 -> "$activeCount lượt đang truyền"
+                            interruptedCount > 0 -> "$interruptedCount lượt bị ngắt"
+                            else -> "Đã truyền xong"
+                        }
                     )
                     GlassCard {
                         Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
@@ -223,8 +228,16 @@ fun MainScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(transfer.name, color = White, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
                                         Text(
-                                            if (transfer.complete) "Hoàn tất" else "${transfer.percent}%",
-                                            color = if (transfer.complete) Color(0xFF8DE4BC) else Color(0xFFC9D5FF),
+                                            when {
+                                                transfer.complete -> "Hoàn tất"
+                                                transfer.finished -> "Bị ngắt"
+                                                else -> "${transfer.percent}%"
+                                            },
+                                            color = when {
+                                                transfer.complete -> Color(0xFF8DE4BC)
+                                                transfer.finished -> Color(0xFFFFB7C4)
+                                                else -> Color(0xFFC9D5FF)
+                                            },
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 12.sp
                                         )
@@ -232,7 +245,11 @@ fun MainScreen(
                                     LinearProgressIndicator(
                                         progress = { (transfer.percent / 100f).coerceIn(0f, 1f) },
                                         modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
-                                        color = if (transfer.complete) Color(0xFF75D6AC) else Color(0xFF9BB5FF),
+                                        color = when {
+                                            transfer.complete -> Color(0xFF75D6AC)
+                                            transfer.finished -> Color(0xFFCF7188)
+                                            else -> Color(0xFF9BB5FF)
+                                        },
                                         trackColor = Color.White.copy(alpha = .13f)
                                     )
                                     Row(verticalAlignment = Alignment.CenterVertically) {
