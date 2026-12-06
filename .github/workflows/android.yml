@@ -82,6 +82,29 @@ jobs:
         working-directory: NQV-Share
         run: gradle clean testDebugUnitTest assembleDebug --no-daemon --stacktrace
 
+      - name: Kiểm thử Android thật bằng Emulator (màn hình 360dp và 420dp)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          working-directory: NQV-Share
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -euo pipefail
+
+            echo "=== Bố cục điện thoại hẹp: 360dp ==="
+            adb shell wm size 720x1600
+            adb shell wm density 320
+            gradle connectedDebugAndroidTest --no-daemon --stacktrace
+
+            echo "=== Bố cục điện thoại rộng: 420dp ==="
+            adb shell wm size 840x1820
+            adb shell wm density 320
+            gradle connectedDebugAndroidTest --no-daemon --stacktrace
+
       - name: Kiểm tra APK được tạo
         run: |
           set -euo pipefail
