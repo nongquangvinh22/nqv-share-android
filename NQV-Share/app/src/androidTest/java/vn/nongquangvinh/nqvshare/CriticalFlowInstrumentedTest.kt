@@ -104,12 +104,23 @@ class CriticalFlowInstrumentedTest {
                 files = files,
                 accessToken = token,
                 bindAddress = "0.0.0.0",
-                port = 8765
+                port = 8766
             )
 
             try {
                 server.start(5_000, false)
                 val base = "http://127.0.0.1:${server.listeningPort}"
+                assertEquals(8766, server.listeningPort)
+
+                val metadata = getText("$base/api/files?t=$token")
+                assertTrue("Danh sách ảnh/video phải bật cờ preview", metadata.contains("\"preview\":true"))
+
+                val previewDenied = openConnection("$base/preview/0/thumbnail?t=invalid")
+                try {
+                    assertEquals("Thumbnail vẫn phải bảo vệ bằng token", 403, previewDenied.responseCode)
+                } finally {
+                    previewDenied.disconnect()
+                }
 
                 val thumbnailConnection = openConnection(
                     "$base/preview/0/thumbnail?t=$token"
