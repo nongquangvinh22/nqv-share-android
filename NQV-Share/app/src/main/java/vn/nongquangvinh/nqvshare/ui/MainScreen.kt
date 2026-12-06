@@ -258,7 +258,7 @@ fun MainScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("NQV Share giúp gửi ảnh, video và tệp dung lượng lớn giữa các thiết bị trong mạng Wi‑Fi nội bộ, không cần Internet và không làm giảm chất lượng tệp gốc.")
                     Text("Máy nhận dùng trình duyệt, không cần cài ứng dụng.")
-                    Text("Phiên bản 1.0.0 · Android 10 trở lên")
+                    Text("Phiên bản 1.0.2 · Android 10 trở lên")
                     Text("© Nông Quang Vinh", color = White, fontWeight = FontWeight.SemiBold)
                 }
             },
