@@ -25,6 +25,11 @@ data class TransferProgress(
         get() = if (complete) 100 else if (total <= 0L) 0 else
             ((sent.coerceAtMost(total).toDouble() / total.toDouble()) * 100.0).toInt().coerceIn(0, 100)
 
+    /** Decimal MB/s, matching the usual network throughput unit. */
     val speedMegabytesPerSecond: Double
+        get() = speedBytesPerSecond.toDouble() / 1_000_000.0
+
+    /** Binary MiB/s, useful when comparing file-size-based benchmarks. */
+    val speedMebibytesPerSecond: Double
         get() = speedBytesPerSecond.toDouble() / (1024.0 * 1024.0)
 }
