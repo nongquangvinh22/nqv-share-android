@@ -1,7 +1,6 @@
 package vn.nongquangvinh.nqvshare.server
 
 import android.content.Context
-import android.net.wifi.SoftApConfiguration
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
@@ -35,6 +34,7 @@ class HotspotController(context: Context) {
         const val HOTSPOT_IP_RETRY_DELAY_MS = 300L
         const val SOFT_AP_BAND_2GHZ = 1
         const val SOFT_AP_BAND_5GHZ = 2
+        const val WPA2_PSK_SECURITY_TYPE = 1
     }
 
     private val appContext = context.applicationContext
@@ -209,18 +209,30 @@ class HotspotController(context: Context) {
         return try {
             val password = "NQV-" + ByteArray(9).also { SecureRandom().nextBytes(it) }
                 .joinToString("") { "%02x".format(it) }
-            val builder = SoftApConfiguration.Builder()
-                .setSsid("NQV-Share")
-                .setPassphrase(password, SoftApConfiguration.SECURITY_TYPE_WPA2_PSK)
-            // BAND_5GHZ and Builder.setBand were added in API 36. Resolve them
-            // reflectively so the app can still compile against SDK 35.
-            builder.javaClass.getMethod("setBand", Int::class.javaPrimitiveType!!)
+
+            // The API 36 Builder, band constants and WifiManager overload are
+            // resolved reflectively so the project can keep compileSdk 35.
+            val configClass = Class.forName("android.net.wifi.SoftApConfiguration")
+            val builderClass = Class.forName("android.net.wifi.SoftApConfiguration\$Builder")
+            val builder = builderClass.getConstructor().newInstance()
+
+            builderClass.getMethod("setSsid", String::class.java)
+                .invoke(builder, "NQV-Share")
+            builderClass.getMethod(
+                "setPassphrase",
+                String::class.java,
+                Int::class.javaPrimitiveType!!
+            ).invoke(builder, password, WPA2_PSK_SECURITY_TYPE)
+            builderClass.getMethod("setBand", Int::class.javaPrimitiveType!!)
                 .invoke(builder, SOFT_AP_BAND_5GHZ)
-            val config = builder.build()
-            val callbackExecutor = Executor { command -> mainHandler.post(command) }
+
+            val config = builderClass.getMethod("build").invoke(builder)
+            val callbackExecutor = Executor { command: Runnable ->
+                mainHandler.post(command)
+            }
             val method = WifiManager::class.java.getMethod(
                 "startLocalOnlyHotspotWithConfiguration",
-                SoftApConfiguration::class.java,
+                configClass,
                 Executor::class.java,
                 WifiManager.LocalOnlyHotspotCallback::class.java
             )
@@ -234,13 +246,13 @@ class HotspotController(context: Context) {
     private fun readWifiBand(
         reservation: WifiManager.LocalOnlyHotspotReservation
     ): String {
-        // Public band selection/identifiers are only available from API 36.
-        // Older releases still let us read a reservation's configuration, but
-        // cannot reliably map it to a public band enum, so do not guess.
+        // Public band identifiers are defined by Android 16/API 36.
+        // Older versions cannot reliably expose a selectable band to apps.
         if (Build.VERSION.SDK_INT < 36) return "Android tự chọn"
         return try {
-            val band = reservation.softApConfiguration.band
-            // API 36 SoftApConfiguration band bit values: 2 GHz = 1, 5 GHz = 2.
+            val config = reservation.softApConfiguration
+            val band = (config.javaClass.getMethod("getBand").invoke(config) as? Number)?.toInt()
+                ?: return "Android tự chọn"
             val has2 = (band and SOFT_AP_BAND_2GHZ) != 0
             val has5 = (band and SOFT_AP_BAND_5GHZ) != 0
             when {
