@@ -343,12 +343,13 @@ class CriticalFlowInstrumentedTest {
                     val elapsedNanos = (System.nanoTime() - startedAt).coerceAtLeast(1L)
                     assertEquals("Tổng bốn phần phải khớp 1 GiB", totalBytes, totalReceived)
 
-                    val mebibytesPerSecond =
-                        totalReceived.toDouble() / (1024.0 * 1024.0) /
-                            (elapsedNanos.toDouble() / 1_000_000_000.0)
+                    val elapsedSeconds = elapsedNanos.toDouble() / 1_000_000_000.0
+                    val megabytesPerSecond = totalReceived.toDouble() / 1_000_000.0 / elapsedSeconds
+                    val mebibytesPerSecond = totalReceived.toDouble() / (1024.0 * 1024.0) / elapsedSeconds
                     System.out.println(
-                        "NQV_1GIB_LOOPBACK_BENCHMARK: ${"%.2f".format(mebibytesPerSecond)} MiB/s " +
-                            "($rangeCount parallel HTTP Range requests, 1 GiB, Android Emulator loopback)"
+                        "NQV_1GIB_LOOPBACK_BENCHMARK: ${"%.2f".format(megabytesPerSecond)} MB/s " +
+                            "(${"%.2f".format(mebibytesPerSecond)} MiB/s; " +
+                            "$rangeCount parallel HTTP Range requests; 1 GiB; Android Emulator loopback)"
                     )
                 } finally {
                     executor.shutdownNow()
