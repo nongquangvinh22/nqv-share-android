@@ -27,8 +27,9 @@ data class ShareReady(
 class HotspotController(context: Context) {
     private companion object {
         const val SOCKET_READ_TIMEOUT = 10_000
-        const val HOTSPOT_IP_RETRY_COUNT = 12
-        const val HOTSPOT_IP_RETRY_DELAY_MS = 250L
+        const val SERVER_PORT = 8765
+        const val HOTSPOT_IP_RETRY_COUNT = 24
+        const val HOTSPOT_IP_RETRY_DELAY_MS = 300L
     }
 
     private val appContext = context.applicationContext
@@ -74,9 +75,18 @@ class HotspotController(context: Context) {
                                 appContext = appContext,
                                 files = files.toList(),
                                 accessToken = token,
-                                bindAddress = "0.0.0.0"
+                                bindAddress = "0.0.0.0",
+                                port = SERVER_PORT
                             )
+                            // NanoHTTPD.start() returns only after the socket has bound.
+                            // Check the listener again before generating or publishing any QR.
                             httpServer.start(SOCKET_READ_TIMEOUT, false)
+                            if (!httpServer.isAlive || httpServer.listeningPort != SERVER_PORT) {
+                                httpServer.stop()
+                                throw IllegalStateException(
+                                    "Máy chủ chưa mở được cổng chia sẻ. Hãy dừng phiên cũ, kiểm tra Wi‑Fi rồi thử lại."
+                                )
+                            }
 
                             if (reservation !== newReservation) {
                                 httpServer.stop()
@@ -84,8 +94,8 @@ class HotspotController(context: Context) {
                             }
 
                             server = httpServer
-                            val url = "http://$ip:8765/?t=$token"
-                            val wifiQr = "WIFI:T:WPA;S:${escapeWifi(credentials.first)};P:${escapeWifi(credentials.second)};;"
+                            val url = ShareQrPayload.link(ip, token, SERVER_PORT)
+                            val wifiQr = ShareQrPayload.wifi(credentials.first, credentials.second)
                             val ready = ShareReady(
                                 ssid = credentials.first,
                                 password = credentials.second,
@@ -95,10 +105,17 @@ class HotspotController(context: Context) {
                             )
 
                             mainHandler.post {
-                                if (reservation === newReservation) {
+                                if (reservation === newReservation &&
+                                    httpServer.isAlive &&
+                                    httpServer.listeningPort == SERVER_PORT
+                                ) {
                                     onReady(ready)
                                 } else {
                                     httpServer.stop()
+                                    if (reservation === newReservation) {
+                                        stop()
+                                        onError("Máy chủ chia sẻ đã dừng trước khi tạo mã QR. Hãy thử bắt đầu chia sẻ lại.")
+                                    }
                                 }
                             }
                         } catch (e: SecurityException) {
@@ -207,60 +224,43 @@ class HotspotController(context: Context) {
     }
 
     /**
-     * Prefer an interface that looks like Android SoftAP (ap0/softap/swlan/wlan1).
-     * Some vendors reuse wlan0, so a private IPv4 on that interface is also accepted.
-     * Cellular, VPN, loopback and peer-to-peer interfaces are excluded.
+     * Find the IPv4 assigned to the active SoftAP interface. An ordinary private
+     * Wi‑Fi/VPN address is not a safe QR target: only known SoftAP-style interface
+     * names are accepted, with the wlan0/.1 case for devices that reuse wlan0.
      */
     private fun findHotspotIp(): String? {
         return try {
             val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
-            val candidates = mutableListOf<Pair<Int, String>>()
+            val candidates = mutableListOf<HotspotIpResolver.Candidate>()
+            val ignoredNames = listOf(
+                "rmnet", "ccmni", "pdp", "wwan", "cell", "tun", "dummy",
+                "lo", "p2p", "aware", "clat", "rndis", "usb", "eth"
+            )
 
             while (interfaces.hasMoreElements()) {
                 val network = interfaces.nextElement()
                 if (!network.isUp || network.isLoopback) continue
 
-                val interfaceName = "${network.name} ${network.displayName}".lowercase()
-                val ignoredNames = listOf("rmnet", "ccmni", "pdp", "wwan", "cell", "tun", "dummy", "lo", "p2p", "aware")
+                val interfaceName = network.name.lowercase()
                 if (ignoredNames.any { interfaceName.contains(it) }) continue
-
-                val isSoftApInterface = listOf("softap", "swlan", "wlan1").any { interfaceName.contains(it) } ||
-                    interfaceName.trim().startsWith("ap")
 
                 val addresses = network.inetAddresses
                 while (addresses.hasMoreElements()) {
                     val address = addresses.nextElement()
-                    if (address !is Inet4Address || address.isLoopbackAddress || address.isLinkLocalAddress) continue
-
-                    val octets = address.address.map { it.toInt() and 0xFF }
-                    if (!isPrivateIpv4(octets)) continue
+                    if (address !is Inet4Address ||
+                        address.isLoopbackAddress ||
+                        address.isLinkLocalAddress
+                    ) continue
 
                     val ip = address.hostAddress ?: continue
-                    var score = when {
-                        isSoftApInterface -> 120
-                        interfaceName.contains("wlan0") -> 55
-                        else -> 10
-                    }
-                    if (ip.startsWith("192.168.43.") || ip.startsWith("192.168.49.")) score += 60
-                    if (octets[3] == 1) score += 15
-
-                    candidates += score to ip
+                    candidates += HotspotIpResolver.Candidate(network.name, ip)
                 }
             }
 
-            candidates.maxByOrNull { it.first }?.second
+            HotspotIpResolver.select(candidates)
         } catch (_: Exception) {
             null
         }
-    }
-
-    private fun isPrivateIpv4(octets: List<Int>): Boolean {
-        if (octets.size != 4) return false
-        val first = octets[0]
-        val second = octets[1]
-        return first == 10 ||
-            (first == 172 && second in 16..31) ||
-            (first == 192 && second == 168)
     }
 
     private fun secureToken(): String {
@@ -268,11 +268,4 @@ class HotspotController(context: Context) {
         SecureRandom().nextBytes(bytes)
         return bytes.joinToString("") { "%02x".format(it) }
     }
-
-    private fun escapeWifi(value: String): String = value
-        .replace("\\", "\\\\")
-        .replace(";", "\\;")
-        .replace(",", "\\,")
-        .replace(":", "\\:")
-        .replace('"'.toString(), "\\\"")
 }
