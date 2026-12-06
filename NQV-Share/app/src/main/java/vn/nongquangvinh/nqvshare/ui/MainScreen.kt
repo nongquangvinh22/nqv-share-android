@@ -327,7 +327,7 @@ private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop
             // Put each QR on its own row on narrow phones so both codes remain large,
             // square and easy to scan. Use a two-column layout only when there is room.
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                if (maxWidth < 410.dp) {
+                if (maxWidth < 344.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         QrCard(
                             title = "1 · Kết nối Wi‑Fi",
