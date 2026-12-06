@@ -32,14 +32,14 @@ class CriticalFlowInstrumentedTest {
             files = emptyList(),
             accessToken = token,
             bindAddress = "0.0.0.0",
-            port = 0
+            port = 8765
         )
 
         try {
             server.start(5_000, false)
 
             assertTrue("NanoHTTPD phải khởi chạy thành công", server.isAlive)
-            assertTrue("Máy chủ phải có cổng TCP hợp lệ", server.listeningPort in 1..65535)
+            assertEquals("Máy chủ phải dùng đúng cổng chia sẻ 8765", 8765, server.listeningPort)
 
             val page = getText(
                 "http://127.0.0.1:${server.listeningPort}/?t=$token"
