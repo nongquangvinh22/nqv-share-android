@@ -18,7 +18,8 @@ data class TransferProgress(
     val total: Long,
     val speedBytesPerSecond: Long = 0L,
     val elapsedMillis: Long = 0L,
-    val complete: Boolean = false
+    val complete: Boolean = false,
+    val finished: Boolean = false
 ) {
     val percent: Int
         get() = if (complete) 100 else if (total <= 0L) 0 else
