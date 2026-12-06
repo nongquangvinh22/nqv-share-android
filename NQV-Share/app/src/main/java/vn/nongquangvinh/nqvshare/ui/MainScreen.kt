@@ -306,6 +306,7 @@ private fun HeroCard(isSharing: Boolean, isStarting: Boolean, status: String) {
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop: () -> Unit) {
     SectionHeading("Thiết bị nhận kết nối", "Đang hoạt động")
     GlassCard {
