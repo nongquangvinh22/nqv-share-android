@@ -22,10 +22,16 @@ import vn.nongquangvinh.nqvshare.data.SharedFile
 import vn.nongquangvinh.nqvshare.server.ShareHttpServer
 import vn.nongquangvinh.nqvshare.server.ShareQrPayload
 import vn.nongquangvinh.nqvshare.util.createQrBitmap
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.zip.ZipInputStream
 
 @RunWith(AndroidJUnit4::class)
 class CriticalFlowInstrumentedTest {
@@ -174,6 +180,25 @@ class CriticalFlowInstrumentedTest {
                     invalidRange.disconnect()
                 }
 
+                val downloadRange = openConnection("$base/download/1?t=$token")
+                downloadRange.setRequestProperty("Range", "bytes=7-106")
+                val downloadRangeBody = try {
+                    assertEquals("Download gốc phải hỗ trợ HTTP 206", 206, downloadRange.responseCode)
+                    assertEquals("bytes 7-106/${originalVideoBytes.size}", downloadRange.getHeaderField("Content-Range"))
+                    assertTrue(
+                        "Download theo Range vẫn phải là tệp đính kèm",
+                        downloadRange.getHeaderField("Content-Disposition").startsWith("attachment;")
+                    )
+                    downloadRange.inputStream.use { it.readBytes() }
+                } finally {
+                    downloadRange.disconnect()
+                }
+                assertArrayEquals(
+                    "Download theo Range phải trả đúng byte gốc",
+                    originalVideoBytes.copyOfRange(7, 107),
+                    downloadRangeBody
+                )
+
                 val originalDownload = openConnection("$base/download/1?t=$token")
                 val downloadedBytes = try {
                     assertEquals(200, originalDownload.responseCode)
@@ -190,12 +215,159 @@ class CriticalFlowInstrumentedTest {
                     originalVideoBytes,
                     downloadedBytes
                 )
+
+                val zipConnection = openConnection("$base/download-all.zip?t=$token")
+                val zipVideoBytes = try {
+                    assertEquals("Tải tất cả phải streaming theo HTTP chunked", "chunked", zipConnection.getHeaderField("Transfer-Encoding"))
+                    ZipInputStream(zipConnection.inputStream).use { zip ->
+                        var foundVideo: ByteArray? = null
+                        while (true) {
+                            val entry = zip.nextEntry ?: break
+                            if (entry.name == "video-thu.mp4") {
+                                foundVideo = zip.readBytes()
+                            } else {
+                                zip.readBytes()
+                            }
+                            zip.closeEntry()
+                        }
+                        foundVideo
+                    }
+                } finally {
+                    zipConnection.disconnect()
+                }
+                assertNotNull("ZIP streaming phải chứa video gốc", zipVideoBytes)
+                assertArrayEquals("ZIP streaming phải giữ nguyên byte video gốc", originalVideoBytes, zipVideoBytes)
             } finally {
                 server.stopAndClear()
             }
         } finally {
             imageFile.delete()
             videoFile.delete()
+        }
+    }
+
+    /**
+     * A 1 GiB file is served as four parallel 256 MiB Range requests. This is
+     * an Android-emulator loopback stress benchmark, not a physical Wi-Fi speed claim.
+     */
+    @Test
+    fun oneGiBFileTransfersThroughFourParallelRangeConnections() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val token = "1a2b3c4d5e6f77889900aabbccddeeff"
+        val file = File.createTempFile("nqv-1gib-throughput-", ".bin", context.cacheDir)
+        val oneMiB = 1024 * 1024
+        val totalBytes = 1024L * oneMiB.toLong()
+        val rangeCount = 4
+        val rangeBytes = totalBytes / rangeCount
+        val pattern = ByteArray(oneMiB) { index -> ((index * 31) % 251).toByte() }
+
+        val expectedRangeDigest = MessageDigest.getInstance("SHA-256").apply {
+            repeat((rangeBytes / oneMiB).toInt()) { update(pattern) }
+        }.digest()
+
+        try {
+            FileOutputStream(file).use { fileOutput ->
+                BufferedOutputStream(fileOutput, 256 * 1024).use { output ->
+                    repeat(1024) { output.write(pattern) }
+                }
+            }
+            assertEquals("Benchmark file phải đúng 1 GiB", totalBytes, file.length())
+
+            val server = ShareHttpServer(
+                appContext = context,
+                files = listOf(
+                    SharedFile(
+                        uri = Uri.fromFile(file),
+                        name = "NQV-1GiB-throughput-test.bin",
+                        size = totalBytes,
+                        mimeType = "application/octet-stream"
+                    )
+                ),
+                accessToken = token,
+                bindAddress = "0.0.0.0",
+                port = 8767
+            )
+
+            try {
+                server.start(5_000, false)
+                val base = "http://127.0.0.1:${server.listeningPort}"
+                assertEquals(8767, server.listeningPort)
+
+                val executor = Executors.newFixedThreadPool(rangeCount)
+                val startedAt = System.nanoTime()
+                try {
+                    val futures = (0 until rangeCount).map { part ->
+                        executor.submit<Long> {
+                            val start = part.toLong() * rangeBytes
+                            val end = start + rangeBytes - 1L
+                            val connection = openConnection(
+                                "$base/download/0?t=$token",
+                                readTimeoutMs = 120_000
+                            )
+                            connection.setRequestProperty("Range", "bytes=$start-$end")
+
+                            try {
+                                assertEquals("Mỗi phần tải song song phải trả HTTP 206", 206, connection.responseCode)
+                                assertEquals(
+                                    "Content-Range phải khớp phần được yêu cầu",
+                                    "bytes $start-$end/$totalBytes",
+                                    connection.getHeaderField("Content-Range")
+                                )
+                                val digest = MessageDigest.getInstance("SHA-256")
+                                var received = 0L
+                                connection.inputStream.use { input ->
+                                    val buffer = ByteArray(256 * 1024)
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        if (count == 0) continue
+                                        digest.update(buffer, 0, count)
+                                        received += count.toLong()
+                                    }
+                                }
+                                assertEquals("Mỗi phần phải nhận đúng 256 MiB", rangeBytes, received)
+                                assertArrayEquals(
+                                    "Hash mỗi phần tải phải trùng dữ liệu gốc",
+                                    expectedRangeDigest,
+                                    digest.digest()
+                                )
+                                received
+                            } finally {
+                                connection.disconnect()
+                            }
+                        }
+                    }
+
+                    var totalReceived = 0L
+                    futures.forEach { totalReceived += it.get(180, TimeUnit.SECONDS) }
+                    val elapsedNanos = (System.nanoTime() - startedAt).coerceAtLeast(1L)
+                    assertEquals("Tổng bốn phần phải khớp 1 GiB", totalBytes, totalReceived)
+
+                    val elapsedSeconds = elapsedNanos.toDouble() / 1_000_000_000.0
+                    val megabytesPerSecond = totalReceived.toDouble() / 1_000_000.0 / elapsedSeconds
+                    val mebibytesPerSecond = totalReceived.toDouble() / (1024.0 * 1024.0) / elapsedSeconds
+                    val benchmarkLine =
+                        "NQV_1GIB_LOOPBACK_BENCHMARK: ${"%.2f".format(megabytesPerSecond)} MB/s " +
+                            "(${"%.2f".format(mebibytesPerSecond)} MiB/s; " +
+                            "$rangeCount parallel HTTP Range requests; 1 GiB; Android Emulator loopback)"
+                    // Persist the measured line inside the target app's cache so CI
+                    // can retrieve it with adb run-as after instrumentation finishes.
+                    File(context.cacheDir, "nqv-share-benchmark.txt").writeText(benchmarkLine)
+                    System.out.println(benchmarkLine)
+                    android.util.Log.i("NQV-Performance", benchmarkLine)
+                } finally {
+                    executor.shutdownNow()
+                }
+
+                val recent = server.progressSnapshot()
+                assertEquals("Server phải ghi nhận bốn lượt Range vừa hoàn tất", rangeCount, recent.size)
+                assertTrue("Cả bốn lượt phải có tốc độ đo được", recent.all { it.speedBytesPerSecond > 0L })
+                assertTrue("Cả bốn lượt phải hoàn thành", recent.all { it.complete })
+            } finally {
+                server.stopAndClear()
+            }
+        } finally {
+            file.delete()
         }
     }
 
@@ -211,10 +383,13 @@ class CriticalFlowInstrumentedTest {
         assertEquals(linkPayload, decodeQr(createQrBitmap(linkPayload, 420)))
     }
 
-    private fun openConnection(address: String): HttpURLConnection =
+    private fun openConnection(
+        address: String,
+        readTimeoutMs: Int = 5_000
+    ): HttpURLConnection =
         (URL(address).openConnection() as HttpURLConnection).apply {
             connectTimeout = 3_000
-            readTimeout = 5_000
+            readTimeout = readTimeoutMs
         }
 
     private fun getText(address: String): String {

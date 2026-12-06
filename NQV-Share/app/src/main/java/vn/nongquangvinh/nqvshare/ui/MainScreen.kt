@@ -211,28 +211,85 @@ fun MainScreen(
                     onStop = onStopSharing
                 )
                 if (activity.transfers.isNotEmpty()) {
-                    SectionHeading("Tiến độ tải xuống", "${activity.transfers.size} lượt đang hoạt động")
+                    val activeCount = activity.transfers.count { !it.finished }
+                    val interruptedCount = activity.transfers.count { it.finished && !it.complete }
+                    SectionHeading(
+                        "Tiến độ & tốc độ truyền",
+                        when {
+                            activeCount > 0 -> "$activeCount lượt đang truyền"
+                            interruptedCount > 0 -> "$interruptedCount lượt bị ngắt"
+                            else -> "Đã truyền xong"
+                        }
+                    )
+                    if (activeCount > 0) {
+                        val aggregateBytesPerSecond = activity.transfers
+                            .filter { !it.finished }
+                            .sumOf { it.speedBytesPerSecond }
+                        Text(
+                            "Tổng tốc độ các kết nối: ${formatRate(aggregateBytesPerSecond)}",
+                            color = Color(0xFFDCE5FF),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
                     GlassCard {
                         Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
                             activity.transfers.forEach { transfer ->
                                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(transfer.name, color = White, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-                                        Text("${transfer.percent}%", color = Color(0xFFC9D5FF), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        Text(
+                                            when {
+                                                transfer.complete -> "Hoàn tất"
+                                                transfer.finished -> "Bị ngắt"
+                                                else -> "${transfer.percent}%"
+                                            },
+                                            color = when {
+                                                transfer.complete -> Color(0xFF8DE4BC)
+                                                transfer.finished -> Color(0xFFFFB7C4)
+                                                else -> Color(0xFFC9D5FF)
+                                            },
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        )
                                     }
                                     LinearProgressIndicator(
                                         progress = { (transfer.percent / 100f).coerceIn(0f, 1f) },
                                         modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
-                                        color = Color(0xFF9BB5FF),
+                                        color = when {
+                                            transfer.complete -> Color(0xFF75D6AC)
+                                            transfer.finished -> Color(0xFFCF7188)
+                                            else -> Color(0xFF9BB5FF)
+                                        },
                                         trackColor = Color.White.copy(alpha = .13f)
                                     )
-                                    Text("${formatBytes(transfer.sent)} / ${formatBytes(transfer.total)}", color = Muted, fontSize = 11.sp)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            if (transfer.total > 0L) "${formatBytes(transfer.sent)} / ${formatBytes(transfer.total)}" else formatBytes(transfer.sent),
+                                            color = Muted,
+                                            fontSize = 11.sp,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            "${formatRate(transfer.speedBytesPerSecond)} · ${formatDuration(transfer.elapsedMillis)}",
+                                            color = Color(0xFFDCE5FF),
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 11.sp
+                                        )
+                                    }
                                 }
                             }
+                            Text(
+                                "Tốc độ trung bình được tính từ byte đã gửi qua kết nối. Tải nhiều tệp hoặc nhiều đoạn Range có thể chạy song song.",
+                                color = Muted,
+                                fontSize = 11.sp,
+                                lineHeight = 16.sp
+                            )
                         }
                     }
                 } else {
-                    Text("Chưa có thiết bị nhận nào tải tệp. Tiến độ sẽ xuất hiện tại đây.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                    Text("Chưa có thiết bị nhận nào tải tệp. Tiến độ và MB/s sẽ xuất hiện tại đây.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp))
                 }
             }
 
@@ -258,7 +315,7 @@ fun MainScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("NQV Share giúp gửi ảnh, video và tệp dung lượng lớn giữa các thiết bị trong mạng Wi‑Fi nội bộ, không cần Internet và không làm giảm chất lượng tệp gốc.")
                     Text("Máy nhận dùng trình duyệt, không cần cài ứng dụng.")
-                    Text("Phiên bản 1.0.2 · Android 10 trở lên")
+                    Text("Phiên bản 1.0.3 · Android 10 trở lên")
                     Text("© Nông Quang Vinh", color = White, fontWeight = FontWeight.SemiBold)
                 }
             },
@@ -343,6 +400,13 @@ private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop
             }
             CredentialRow("Tên Wi‑Fi", ready.ssid, onCopy)
             CredentialRow("Mật khẩu", ready.password, onCopy)
+            Text(
+                "Băng tần Android cấu hình: ${ready.wifiBand}",
+                color = Color(0xFFD4E1FF),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 3.dp)
+            )
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .12f)))
             Text("Quét hai mã theo thứ tự", color = White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             Text("1. Quét mã Wi‑Fi để kết nối vào mạng nội bộ. 2. Sau khi kết nối, quét mã trang tải bằng camera hoặc trình quét QR.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
@@ -555,6 +619,17 @@ private fun GlassCard(content: @Composable () -> Unit) {
             content()
         }
     }
+}
+
+private fun formatRate(bytesPerSecond: Long): String {
+    val mbPerSecond = bytesPerSecond.toDouble() / 1_000_000.0
+    return if (mbPerSecond >= 1.0) "%.2f MB/s".format(mbPerSecond)
+    else "%.0f KB/s".format(bytesPerSecond.toDouble() / 1_000.0)
+}
+
+private fun formatDuration(milliseconds: Long): String {
+    val seconds = (milliseconds / 1000L).coerceAtLeast(0L)
+    return if (seconds < 60L) "${seconds}s" else "${seconds / 60}m ${seconds % 60}s"
 }
 
 private fun formatBytes(bytes: Long): String {

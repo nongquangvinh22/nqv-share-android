@@ -18,7 +18,7 @@ jobs:
   assemble-debug:
     name: Clean build · assembleDebug
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - name: Lấy mã nguồn
         uses: actions/checkout@v4
@@ -106,10 +106,13 @@ jobs:
             adb shell wm density 320
             gradle connectedDebugAndroidTest --no-daemon --stacktrace
 
-            echo "=== Bố cục điện thoại rộng: 420dp ==="
+            echo "=== Kết quả benchmark 1 GiB (Android Emulator loopback; không phải tốc độ Wi-Fi thật) ==="
+            bash -c 'BENCHMARK_LINE="$(adb logcat -d -v raw -s NQV-Performance:I | grep "NQV_1GIB_LOOPBACK_BENCHMARK" | tail -n 1 || true)"; if [ -z "$BENCHMARK_LINE" ]; then echo "Không tìm thấy dòng benchmark 1 GiB trong Android logcat." >&2; adb logcat -d -v raw -s NQV-Performance:I >&2; exit 1; fi; printf "%s\n" "$BENCHMARK_LINE"'
+
+            echo "=== Bố cục điện thoại rộng: 420dp (chạy lại layout tests; stress 1 GiB chỉ chạy một lần) ==="
             adb shell wm size 840x1820
             adb shell wm density 320
-            gradle connectedDebugAndroidTest --no-daemon --stacktrace
+            gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=vn.nongquangvinh.nqvshare.ui.MainScreenLayoutTest --no-daemon --stacktrace
 
       - name: Kiểm tra APK được tạo
         run: |
