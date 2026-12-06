@@ -371,6 +371,13 @@ private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop
             }
             CredentialRow("Tên Wi‑Fi", ready.ssid, onCopy)
             CredentialRow("Mật khẩu", ready.password, onCopy)
+            Text(
+                "Băng tần hiện tại: ${ready.wifiBand}",
+                color = Color(0xFFD4E1FF),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 3.dp)
+            )
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .12f)))
             Text("Quét hai mã theo thứ tự", color = White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             Text("1. Quét mã Wi‑Fi để kết nối vào mạng nội bộ. 2. Sau khi kết nối, quét mã trang tải bằng camera hoặc trình quét QR.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
