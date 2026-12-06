@@ -58,6 +58,15 @@ class ShareHttpServer(
         "nqv-share-thumbnails-${UUID.randomUUID()}"
     )
 
+    /** Stops the listener and removes the session-only thumbnail cache. */
+    fun stopAndClear() {
+        try {
+            stop()
+        } finally {
+            thumbnailDirectory.deleteRecursively()
+        }
+    }
+
     fun progressSnapshot(): List<vn.nongquangvinh.nqvshare.data.TransferProgress> =
         activeTransfers.values.map {
             vn.nongquangvinh.nqvshare.data.TransferProgress(
