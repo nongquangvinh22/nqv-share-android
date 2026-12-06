@@ -20,6 +20,9 @@ import java.security.SecureRandom
 
 /** Quản lý vòng đời LocalOnlyHotspot và HTTP server; không dùng dữ liệu di động/Internet. */
 class HotspotController(context: Context) {
+    private companion object {
+        const val SOCKET_READ_TIMEOUT = 10_000
+    }
     private val appContext = context.applicationContext
     private val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
     private val mainHandler = Handler(Looper.getMainLooper())
