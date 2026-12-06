@@ -31,6 +31,7 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipInputStream
 
 @RunWith(AndroidJUnit4::class)
 class CriticalFlowInstrumentedTest {
@@ -214,6 +215,28 @@ class CriticalFlowInstrumentedTest {
                     originalVideoBytes,
                     downloadedBytes
                 )
+
+                val zipConnection = openConnection("$base/download-all.zip?t=$token")
+                val zipVideoBytes = try {
+                    assertEquals("Tải tất cả phải streaming theo HTTP chunked", "chunked", zipConnection.getHeaderField("Transfer-Encoding"))
+                    ZipInputStream(zipConnection.inputStream).use { zip ->
+                        var foundVideo: ByteArray? = null
+                        while (true) {
+                            val entry = zip.nextEntry ?: break
+                            if (entry.name == "video-thu.mp4") {
+                                foundVideo = zip.readBytes()
+                            } else {
+                                zip.readBytes()
+                            }
+                            zip.closeEntry()
+                        }
+                        foundVideo
+                    }
+                } finally {
+                    zipConnection.disconnect()
+                }
+                assertNotNull("ZIP streaming phải chứa video gốc", zipVideoBytes)
+                assertArrayEquals("ZIP streaming phải giữ nguyên byte video gốc", originalVideoBytes, zipVideoBytes)
             } finally {
                 server.stopAndClear()
             }
