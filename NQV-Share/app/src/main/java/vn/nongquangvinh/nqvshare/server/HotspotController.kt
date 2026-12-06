@@ -33,6 +33,8 @@ class HotspotController(context: Context) {
         const val SERVER_PORT = 8765
         const val HOTSPOT_IP_RETRY_COUNT = 24
         const val HOTSPOT_IP_RETRY_DELAY_MS = 300L
+        const val SOFT_AP_BAND_2GHZ = 1
+        const val SOFT_AP_BAND_5GHZ = 2
     }
 
     private val appContext = context.applicationContext
@@ -207,11 +209,14 @@ class HotspotController(context: Context) {
         return try {
             val password = "NQV-" + ByteArray(9).also { SecureRandom().nextBytes(it) }
                 .joinToString("") { "%02x".format(it) }
-            val config = SoftApConfiguration.Builder()
+            val builder = SoftApConfiguration.Builder()
                 .setSsid("NQV-Share")
                 .setPassphrase(password, SoftApConfiguration.SECURITY_TYPE_WPA2_PSK)
-                .setBand(SoftApConfiguration.BAND_5GHZ)
-                .build()
+            // BAND_5GHZ and Builder.setBand were added in API 36. Resolve them
+            // reflectively so the app can still compile against SDK 35.
+            builder.javaClass.getMethod("setBand", Int::class.javaPrimitiveType)
+                .invoke(builder, SOFT_AP_BAND_5GHZ)
+            val config = builder.build()
             val callbackExecutor = Executor { command -> mainHandler.post(command) }
             val method = WifiManager::class.java.getMethod(
                 "startLocalOnlyHotspotWithConfiguration",
@@ -232,8 +237,9 @@ class HotspotController(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return "Android tự chọn"
         return try {
             val band = reservation.softApConfiguration.band
-            val has2 = (band and SoftApConfiguration.BAND_2GHZ) != 0
-            val has5 = (band and SoftApConfiguration.BAND_5GHZ) != 0
+            // API 36 SoftApConfiguration band bit values: 2 GHz = 1, 5 GHz = 2.
+            val has2 = (band and SOFT_AP_BAND_2GHZ) != 0
+            val has5 = (band and SOFT_AP_BAND_5GHZ) != 0
             when {
                 has2 && has5 -> "2.4 + 5 GHz"
                 has5 -> "5 GHz"
