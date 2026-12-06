@@ -1,0 +1,93 @@
+name: Android · Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nqv-share-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  assemble-debug:
+    name: Clean build · assembleDebug
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Lấy mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Cài Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Cài Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Cài Gradle 8.9 và bộ nhớ đệm
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-provider: basic
+
+      - name: Tái tạo cây mã nguồn từ gói truyền tải
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d archive-parts
+          cat archive-parts/part-*.b64 | base64 --decode > /tmp/NQV-Share-source.tar.xz
+          xz --test /tmp/NQV-Share-source.tar.xz
+          tar -xJf /tmp/NQV-Share-source.tar.xz
+          test -f NQV-Share/settings.gradle.kts
+          test -f NQV-Share/app/src/main/java/vn/nongquangvinh/nqvshare/MainActivity.kt
+          rm -rf NQV-Share/.github/workflows
+          rm -rf archive-parts
+          rm -f /tmp/NQV-Share-source.tar.xz
+
+      - name: Lưu cây mã nguồn đầy đủ vào main
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A NQV-Share archive-parts
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: expand NQV Share Android source tree"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Cài Android SDK Platform 35
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Kiểm tra và build sạch
+        working-directory: NQV-Share
+        run: gradle clean testDebugUnitTest assembleDebug --no-daemon --stacktrace
+
+      - name: Kiểm tra APK được tạo
+        run: |
+          set -euo pipefail
+          APK="NQV-Share/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          file "$APK"
+          sha256sum "$APK"
+          ls -lh "$APK"
+
+      - name: Đính kèm APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NQV-Share-debug-APK
+          path: NQV-Share/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
