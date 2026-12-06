@@ -21,6 +21,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.io.PrintWriter
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
 import java.io.IOException
 import java.io.EOFException
 import java.net.URLEncoder
@@ -437,34 +439,62 @@ class ShareHttpServer(
         return fileResponse(session, item, disposition = "attachment")
     }
 
+    /**
+     * Build the ZIP as a bounded pipe: do not first write a second 1 GB copy
+     * to cache and then read it again for the receiver.
+     */
     private fun downloadZip(): Response {
-        val zipFile = File.createTempFile("nqv-share-", ".zip", appContext.cacheDir)
-        try {
-            ZipOutputStream(zipFile.outputStream().buffered()).use { zip ->
-                zip.setLevel(Deflater.NO_COMPRESSION)
-                val usedNames = HashSet<String>()
-                files.forEachIndexed { index, item ->
-                    val safeName = uniqueEntryName(item.name.ifBlank { "tep-${index + 1}" }, usedNames)
-                    val input = resolver.openInputStream(item.uri)
-                        ?: throw IllegalStateException("Không thể đọc ${item.name}")
-                    input.use { stream ->
-                        zip.putNextEntry(ZipEntry(safeName))
-                        stream.copyTo(zip, 64 * 1024)
-                        zip.closeEntry()
+        val pipeInput = PipedInputStream(ZIP_PIPE_BUFFER_BYTES)
+        val pipeOutput = PipedOutputStream(pipeInput)
+        val estimatedSize = files.sumOf { it.size.coerceAtLeast(0L) } +
+            (files.size.toLong() * ZIP_ENTRY_OVERHEAD_BYTES) + ZIP_END_OVERHEAD_BYTES
+
+        Thread({
+            try {
+                ZipOutputStream(BufferedOutputStream(pipeOutput, TRANSFER_BUFFER_BYTES)).use { zip ->
+                    zip.setLevel(Deflater.NO_COMPRESSION)
+                    val usedNames = HashSet<String>()
+                    val buffer = ByteArray(TRANSFER_BUFFER_BYTES)
+                    files.forEachIndexed { index, item ->
+                        val safeName = uniqueEntryName(
+                            item.name.ifBlank { "tep-${index + 1}" },
+                            usedNames
+                        )
+                        val source = resolver.openInputStream(item.uri)
+                            ?: throw IOException("Không thể đọc ${item.name}")
+                        source.use { input ->
+                            zip.putNextEntry(ZipEntry(safeName))
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                if (count == 0) continue
+                                zip.write(buffer, 0, count)
+                            }
+                            zip.closeEntry()
+                        }
                     }
                 }
+            } catch (error: Exception) {
+                android.util.Log.e("NQV-Share", "Không thể tạo gói ZIP khi đang truyền", error)
+                try { pipeOutput.close() } catch (_: Exception) { }
             }
-        } catch (e: Exception) {
-            zipFile.delete()
-            throw e
+        }, "NQV-Share-ZIP-Producer").apply {
+            isDaemon = true
+            start()
         }
 
-        val stream = object : FilterInputStream(FileInputStream(zipFile)) {
-            override fun close() {
-                try { super.close() } finally { zipFile.delete() }
-            }
+        return trackedResponse(
+            name = "NQV-Share-tat-ca.zip",
+            mime = "application/zip",
+            total = estimatedSize.coerceAtLeast(1L),
+            source = pipeInput,
+            status = Response.Status.OK,
+            contentLength = -1L
+        ).apply {
+            addHeader("Content-Disposition", "attachment; filename*=UTF-8''NQV-Share-tat-ca.zip")
+            addHeader("X-Content-Type-Options", "nosniff")
+            addHeader("Cache-Control", "no-store")
         }
-        return trackedDownload("NQV-Share-tat-ca.zip", "application/zip", zipFile.length(), stream)
     }
 
     private fun uniqueEntryName(original: String, used: MutableSet<String>): String {
@@ -501,7 +531,8 @@ class ShareHttpServer(
         mime: String,
         total: Long,
         source: InputStream,
-        status: Response.IStatus
+        status: Response.IStatus,
+        contentLength: Long = total
     ): BufferedTransferResponse {
         val tracker = ActiveTransfer(
             id = UUID.randomUUID().toString(),
@@ -514,7 +545,7 @@ class ShareHttpServer(
             status = status,
             mimeType = mime,
             data = source,
-            contentLength = total,
+            contentLength = contentLength,
             onBytesWritten = { count -> tracker.sent.addAndGet(count.toLong()) },
             onFinished = { succeeded ->
                 activeTransfers.remove(tracker.id)
@@ -833,6 +864,9 @@ function createPreviewButton(file){
         const val MAX_TRANSFER_THREADS = 8
         const val TRANSFER_QUEUE_CAPACITY = 24
         const val MAX_COMPLETED_TRANSFERS = 5
+        const val ZIP_PIPE_BUFFER_BYTES = 1024 * 1024
+        const val ZIP_ENTRY_OVERHEAD_BYTES = 512L
+        const val ZIP_END_OVERHEAD_BYTES = 22L
         val CRLF = "\r\n".toByteArray(StandardCharsets.US_ASCII)
         val CHUNKED_END = "0\r\n\r\n".toByteArray(StandardCharsets.US_ASCII)
         val RANGE_PATTERN = Regex("^bytes=(\\d*)-(\\d*)$")
