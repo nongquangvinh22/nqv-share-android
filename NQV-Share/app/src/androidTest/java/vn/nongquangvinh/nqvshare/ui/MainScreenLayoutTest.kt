@@ -2,6 +2,7 @@ package vn.nongquangvinh.nqvshare.ui
 
 import android.net.Uri
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -71,6 +72,38 @@ class MainScreenLayoutTest {
 
         bounds("download_link_row")
         bounds("download_url")
+
+        listOf(
+            "about_button",
+            "add_file_button",
+            "copy_ssid_button",
+            "copy_password_button",
+            "copy_url_button",
+            "stop_share_button",
+            "remove_file_button"
+        ).forEach(::assertAction)
+    }
+
+    @Test
+    fun startAndFilePickerActionsAreVisibleAndClickable() {
+        composeRule.runOnIdle {
+            composeRule.activity.selectedFiles.add(
+                SharedFile(
+                    uri = Uri.parse("content://nqv-share-test/second"),
+                    name = "video-test.mp4",
+                    size = 128_000L,
+                    mimeType = "video/mp4"
+                )
+            )
+        }
+        assertAction("about_button")
+        assertAction("add_file_button")
+        assertAction("start_share_button")
+        assertAction("remove_file_button")
+    }
+
+    private fun assertAction(tag: String) {
+        composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertHasClickAction()
     }
 
     private fun bounds(tag: String): Rect {
