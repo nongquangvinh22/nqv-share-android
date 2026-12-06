@@ -29,9 +29,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Cài Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Cài Gradle 8.9 và bộ nhớ đệm
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -54,8 +51,6 @@ jobs:
 
       - name: Lưu cây mã nguồn đầy đủ vào main
         if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -67,9 +62,16 @@ jobs:
           fi
 
       - name: Cài Android SDK Platform 35
+        shell: bash
         run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          set -euo pipefail
+          test -n "${ANDROID_HOME:-}"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
 
       - name: Kiểm tra và build sạch
         working-directory: NQV-Share
