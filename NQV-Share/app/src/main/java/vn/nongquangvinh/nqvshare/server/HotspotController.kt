@@ -1,6 +1,7 @@
 package vn.nongquangvinh.nqvshare.server
 
 import android.content.Context
+import android.net.wifi.SoftApConfiguration
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
@@ -10,13 +11,15 @@ import java.net.BindException
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.security.SecureRandom
+import java.util.concurrent.Executor
 
 data class ShareReady(
     val ssid: String,
     val password: String,
     val url: String,
     val wifiQr: String,
-    val linkQr: String
+    val linkQr: String,
+    val wifiBand: String = "Android tự chọn"
 )
 
 /**
@@ -56,8 +59,10 @@ class HotspotController(context: Context) {
             return
         }
 
-        try {
-            wifiManager.startLocalOnlyHotspot(object : WifiManager.LocalOnlyHotspotCallback() {
+        var preferred5GhzAttempted = false
+        var fallbackStarted = false
+
+        val hotspotCallback = object : WifiManager.LocalOnlyHotspotCallback() {
                 override fun onStarted(newReservation: WifiManager.LocalOnlyHotspotReservation) {
                     reservation = newReservation
 
@@ -101,7 +106,8 @@ class HotspotController(context: Context) {
                                 password = credentials.second,
                                 url = url,
                                 wifiQr = wifiQr,
-                                linkQr = url
+                                linkQr = url,
+                                wifiBand = readWifiBand(newReservation)
                             )
 
                             mainHandler.post {
@@ -150,6 +156,19 @@ class HotspotController(context: Context) {
                 }
 
                 override fun onFailed(reason: Int) {
+                    if (preferred5GhzAttempted && !fallbackStarted) {
+                        // Some Android 16 devices expose the configurable LocalOnlyHotspot API
+                        // but the Wi-Fi driver or country policy may reject 5 GHz.
+                        fallbackStarted = true
+                        preferred5GhzAttempted = false
+                        try {
+                            wifiManager.startLocalOnlyHotspot(this, mainHandler)
+                            return
+                        } catch (_: Exception) {
+                            // Fall through to the regular localized error below.
+                        }
+                    }
+
                     reservation = null
                     server?.stopAndClear()
                     server = null
@@ -163,11 +182,66 @@ class HotspotController(context: Context) {
                     }
                     mainHandler.post { onError(message) }
                 }
-            }, mainHandler)
+        }
+
+        try {
+            preferred5GhzAttempted = tryStartPreferred5Ghz(hotspotCallback)
+            if (!preferred5GhzAttempted) {
+                wifiManager.startLocalOnlyHotspot(hotspotCallback, mainHandler)
+            }
         } catch (e: SecurityException) {
             onError("Thiếu quyền Wi‑Fi lân cận hoặc vị trí. Hãy cấp quyền được yêu cầu rồi thử lại.")
         } catch (e: Exception) {
             onError("Không thể yêu cầu Android bật điểm phát Wi‑Fi nội bộ: ${e.localizedMessage ?: "lỗi không xác định"}")
+        }
+    }
+
+    /**
+     * Android 16/API 36 adds a public configurable LocalOnlyHotspot API. Older
+     * releases cannot request a band and remain on Android's automatic choice.
+     */
+    private fun tryStartPreferred5Ghz(
+        callback: WifiManager.LocalOnlyHotspotCallback
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < 36) return false
+        return try {
+            val password = "NQV-" + ByteArray(9).also { SecureRandom().nextBytes(it) }
+                .joinToString("") { "%02x".format(it) }
+            val config = SoftApConfiguration.Builder()
+                .setSsid("NQV-Share")
+                .setPassphrase(password, SoftApConfiguration.SECURITY_TYPE_WPA2_PSK)
+                .setBand(SoftApConfiguration.BAND_5GHZ)
+                .build()
+            val callbackExecutor = Executor { command -> mainHandler.post(command) }
+            val method = WifiManager::class.java.getMethod(
+                "startLocalOnlyHotspotWithConfiguration",
+                SoftApConfiguration::class.java,
+                Executor::class.java,
+                WifiManager.LocalOnlyHotspotCallback::class.java
+            )
+            method.invoke(wifiManager, config, callbackExecutor, callback)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun readWifiBand(
+        reservation: WifiManager.LocalOnlyHotspotReservation
+    ): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return "Android tự chọn"
+        return try {
+            val band = reservation.softApConfiguration.band
+            val has2 = (band and SoftApConfiguration.BAND_2GHZ) != 0
+            val has5 = (band and SoftApConfiguration.BAND_5GHZ) != 0
+            when {
+                has2 && has5 -> "2.4 + 5 GHz"
+                has5 -> "5 GHz"
+                has2 -> "2.4 GHz"
+                else -> "Android tự chọn"
+            }
+        } catch (_: Exception) {
+            "Android tự chọn"
         }
     }
 
