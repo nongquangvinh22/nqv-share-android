@@ -82,6 +82,12 @@ jobs:
         working-directory: NQV-Share
         run: gradle clean testDebugUnitTest assembleDebug --no-daemon --stacktrace
 
+      - name: Bật KVM cho Android Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       - name: Kiểm thử Android thật bằng Emulator (màn hình 360dp và 420dp)
         uses: reactivecircus/android-emulator-runner@v2
         with:
