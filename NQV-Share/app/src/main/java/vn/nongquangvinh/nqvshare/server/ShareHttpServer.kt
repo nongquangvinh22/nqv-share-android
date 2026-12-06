@@ -439,7 +439,7 @@ class ShareHttpServer(
         } else {
             newChunkedResponse(Response.Status.OK, mime, wrapped)
         }
-        response.addHeader("Content-Disposition", "attachment; filename* = UTF-8''${encodeHeader(name)}")
+        response.addHeader("Content-Disposition", "attachment; filename*=UTF-8''${encodeHeader(name)}")
         response.addHeader("X-Content-Type-Options", "nosniff")
         response.addHeader("Cache-Control", "no-store")
         return response
