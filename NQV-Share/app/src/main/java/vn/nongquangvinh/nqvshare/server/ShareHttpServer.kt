@@ -460,7 +460,7 @@ class ShareHttpServer(
     }
 
     private fun safeMimeType(value: String): String =
-        value.takeIf { it.contains('/') && !it.contains('\\n') && !it.contains('\\r') }
+        value.takeIf { it.contains('/') && !it.contains('\n') && !it.contains('\r') }
             ?: "application/octet-stream"
 
     private fun encodeHeader(value: String): String =
