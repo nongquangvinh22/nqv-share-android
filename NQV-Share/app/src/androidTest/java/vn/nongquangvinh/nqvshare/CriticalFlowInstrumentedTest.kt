@@ -53,6 +53,7 @@ class CriticalFlowInstrumentedTest {
             )
             assertTrue("Trang nhận tệp phải trả HTML NQV Share", page.contains("NQV Share"))
             assertTrue("Trang nhận phải có vùng xem trước", page.contains("preview-button"))
+            assertTrue("Trang nhận phải có player video", page.contains("preview-video"))
             assertTrue("Trang nhận phải giữ bản quyền", page.contains("© Nông Quang Vinh"))
             assertTrue("Trang nhận phải có nút kính dễ nhận biết", page.contains("glass-action"))
 
@@ -142,6 +143,16 @@ class CriticalFlowInstrumentedTest {
                     originalVideoBytes.copyOfRange(rangeStart, rangeEnd + 1),
                     rangeBody
                 )
+
+                val fullPreview = openConnection("$base/preview/1/media?t=$token")
+                val fullPreviewBytes = try {
+                    assertEquals("GET video không có Range phải trả 200", 200, fullPreview.responseCode)
+                    assertEquals("Content-Length phải đúng kích thước gốc", originalVideoBytes.size.toString(), fullPreview.getHeaderField("Content-Length"))
+                    fullPreview.inputStream.use { it.readBytes() }
+                } finally {
+                    fullPreview.disconnect()
+                }
+                assertArrayEquals("Phát từ đầu phải đọc đủ nguyên file gốc", originalVideoBytes, fullPreviewBytes)
 
                 val invalidRange = openConnection("$base/preview/1/media?t=$token")
                 invalidRange.setRequestProperty("Range", "bytes=${originalVideoBytes.size + 10}-")
