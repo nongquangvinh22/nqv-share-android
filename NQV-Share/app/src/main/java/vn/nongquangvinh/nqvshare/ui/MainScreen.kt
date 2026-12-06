@@ -610,9 +610,9 @@ private fun GlassCard(content: @Composable () -> Unit) {
 }
 
 private fun formatRate(bytesPerSecond: Long): String {
-    val mbPerSecond = bytesPerSecond.toDouble() / (1024.0 * 1024.0)
+    val mbPerSecond = bytesPerSecond.toDouble() / 1_000_000.0
     return if (mbPerSecond >= 1.0) "%.2f MB/s".format(mbPerSecond)
-    else "%.0f KB/s".format(bytesPerSecond.toDouble() / 1024.0)
+    else "%.0f KB/s".format(bytesPerSecond.toDouble() / 1_000.0)
 }
 
 private fun formatDuration(milliseconds: Long): String {
