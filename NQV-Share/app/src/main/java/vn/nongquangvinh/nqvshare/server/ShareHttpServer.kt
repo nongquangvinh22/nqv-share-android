@@ -60,7 +60,11 @@ class ShareHttpServer(
         val startedAtNanos: Long = System.nanoTime(),
         val sent: AtomicLong = AtomicLong(0L)
     ) {
-        fun snapshot(nowNanos: Long, complete: Boolean): vn.nongquangvinh.nqvshare.data.TransferProgress {
+        fun snapshot(
+            nowNanos: Long,
+            complete: Boolean,
+            finished: Boolean = complete
+        ): vn.nongquangvinh.nqvshare.data.TransferProgress {
             val elapsedNanos = (nowNanos - startedAtNanos).coerceAtLeast(1L)
             val bytes = sent.get()
             val rate = (bytes.toDouble() * 1_000_000_000.0 / elapsedNanos.toDouble())
@@ -72,7 +76,8 @@ class ShareHttpServer(
                 total = total,
                 speedBytesPerSecond = rate,
                 elapsedMillis = elapsedNanos / 1_000_000L,
-                complete = complete
+                complete = complete,
+                finished = finished
             )
         }
     }
@@ -567,7 +572,11 @@ class ShareHttpServer(
             onBytesWritten = { count -> tracker.sent.addAndGet(count.toLong()) },
             onFinished = { succeeded ->
                 activeTransfers.remove(tracker.id)
-                val completed = tracker.snapshot(System.nanoTime(), complete = succeeded)
+                val completed = tracker.snapshot(
+                    System.nanoTime(),
+                    complete = succeeded,
+                    finished = true
+                )
                 completedTransfers.addFirst(completed)
                 while (completedTransfers.size > MAX_COMPLETED_TRANSFERS) {
                     completedTransfers.pollLast()
