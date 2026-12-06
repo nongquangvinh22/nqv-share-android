@@ -344,7 +344,8 @@ class ShareHttpServer(
             mime = safeMimeType(item.mimeType),
             total = length,
             source = bounded,
-            status = status
+            status = status,
+            trackTransfer = session.method != Method.HEAD
         )
         response.addHeader("Accept-Ranges", "bytes")
         response.addHeader("X-Content-Type-Options", "nosniff")
@@ -532,8 +533,19 @@ class ShareHttpServer(
         total: Long,
         source: InputStream,
         status: Response.IStatus,
-        contentLength: Long = total
+        contentLength: Long = total,
+        trackTransfer: Boolean = true
     ): BufferedTransferResponse {
+        if (!trackTransfer) {
+            return BufferedTransferResponse(
+                status = status,
+                mimeType = mime,
+                data = source,
+                contentLength = contentLength,
+                onBytesWritten = {},
+                onFinished = {}
+            )
+        }
         val tracker = ActiveTransfer(
             id = UUID.randomUUID().toString(),
             name = name,
@@ -572,6 +584,18 @@ class ShareHttpServer(
     ) : Response(status, mimeType, data, contentLength) {
         private val headers = LinkedHashMap<String, Pair<String, String>>()
         private val finishOnce = AtomicBoolean(false)
+        private var keepAliveConnection = true
+
+        override fun setKeepAlive(useKeepAlive: Boolean) {
+            super.setKeepAlive(useKeepAlive)
+            keepAliveConnection = useKeepAlive
+        }
+
+        override fun closeConnection(close: Boolean) {
+            super.closeConnection(close)
+            if (close) headers["connection"] = "Connection" to "close"
+            else headers.remove("connection")
+        }
 
         override fun addHeader(name: String, value: String) {
             super.addHeader(name, value)
@@ -607,7 +631,7 @@ class ShareHttpServer(
                     writer.print("Transfer-Encoding: chunked\r\n")
                 }
                 if (!headers.containsKey("connection")) {
-                    writer.print("Connection: keep-alive\r\n")
+                    writer.print("Connection: ${if (keepAliveConnection) "keep-alive" else "close"}\r\n")
                 }
                 writer.print("\r\n")
                 writer.flush()
