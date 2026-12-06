@@ -1,0 +1,96 @@
+package vn.nongquangvinh.nqvshare.ui
+
+import android.net.Uri
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.fetchSemanticsNode
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import vn.nongquangvinh.nqvshare.MainActivity
+import vn.nongquangvinh.nqvshare.data.SharedFile
+import vn.nongquangvinh.nqvshare.server.ShareReady
+
+@RunWith(AndroidJUnit4::class)
+class MainScreenLayoutTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun criticalTextButtonsAndQrCardsNeverOverlap() {
+        composeRule.runOnIdle {
+            val activity = composeRule.activity
+            activity.selectedFiles.add(
+                SharedFile(
+                    uri = Uri.parse("content://nqv-share-test/image"),
+                    name = "Anh chup man hinh thu nghiem ten tep rat dai 06-12-2026.jpg",
+                    size = 6_700_000L,
+                    mimeType = "image/jpeg"
+                )
+            )
+            activity.session = ShareReady(
+                ssid = "NQV Share Test",
+                password = "NQV-Share-1234",
+                url = "http://192.168.49.1:8765/?t=0123456789abcdef0123456789abcdef",
+                wifiQr = "WIFI:T:WPA;S:NQV Share Test;P:NQV-Share-1234;;",
+                linkQr = "http://192.168.49.1:8765/?t=0123456789abcdef0123456789abcdef"
+            )
+            activity.isSharing = true
+            activity.statusText = "Đang chia sẻ · 1 tệp sẵn sàng"
+        }
+
+        val heroTitle = bounds("hero_title")
+        val heroDescription = bounds("hero_description")
+        assertNoOverlap("Tiêu đề hero và mô tả", heroTitle, heroDescription)
+
+        val pills = listOf(
+            bounds("feature_no_internet"),
+            bounds("feature_no_compression"),
+            bounds("feature_no_receiver_app")
+        )
+        pills.forEachIndexed { index, first ->
+            pills.drop(index + 1).forEach { second ->
+                assertNoOverlap("Các chip tính năng", first, second)
+            }
+        }
+
+        val fileName = bounds("selected_file_name")
+        val fileSize = bounds("selected_file_size")
+        val fileRow = bounds("selected_file_row")
+        val addButton = bounds("add_file_button")
+        assertTrue("Tên file phải nằm trên dòng dung lượng", fileName.bottom <= fileSize.top)
+        assertTrue("Dòng file phải kết thúc trước nút Thêm tệp", fileRow.bottom <= addButton.top)
+
+        val wifiQr = bounds("qr_wifi_card")
+        val linkQr = bounds("qr_link_card")
+        assertNoOverlap("Hai thẻ QR", wifiQr, linkQr)
+
+        bounds("download_link_row")
+        bounds("download_url")
+    }
+
+    private fun bounds(tag: String): Rect {
+        val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val bounds = node.boundsInRoot
+        assertTrue("Thành phần $tag phải có kích thước dương: $bounds", bounds.width > 0f && bounds.height > 0f)
+        return bounds
+    }
+
+    private fun assertNoOverlap(label: String, first: Rect, second: Rect) {
+        val overlaps = first.left < second.right &&
+            first.right > second.left &&
+            first.top < second.bottom &&
+            first.bottom > second.top
+        assertFalse("$label đang chồng nhau: $first / $second", overlaps)
+    }
+}
