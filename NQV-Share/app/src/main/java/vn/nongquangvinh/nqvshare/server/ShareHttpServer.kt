@@ -297,11 +297,31 @@ class ShareHttpServer(
         disposition: String
     ): Response {
         val total = knownFileSize(item)
-        if (total <= 0L) {
-            return textResponse(
-                Response.Status.SERVICE_UNAVAILABLE,
-                "Không đọc được dung lượng tệp để truyền theo luồng. Hãy chọn lại tệp trong bộ nhớ thiết bị."
+        if (total < 0L) {
+            if (!session.headers["range"].isNullOrBlank()) {
+                return textResponse(
+                    Response.Status.RANGE_NOT_SATISFIABLE,
+                    "Tệp này không công bố dung lượng nên chưa thể chia đoạn tải tiếp."
+                )
+            }
+            val rawSource = resolver.openInputStream(item.uri)
+                ?: return textResponse(Response.Status.NOT_FOUND, "Không thể mở tệp gốc trên máy gửi.")
+            val response = trackedResponse(
+                name = item.name,
+                mime = safeMimeType(item.mimeType),
+                total = 0L,
+                source = BufferedInputStream(rawSource, TRANSFER_BUFFER_BYTES),
+                status = Response.Status.OK,
+                contentLength = -1L
             )
+            response.addHeader("Accept-Ranges", "none")
+            response.addHeader("X-Content-Type-Options", "nosniff")
+            response.addHeader("Cache-Control", "private, no-store")
+            response.addHeader("Content-Disposition", "$disposition; filename*=UTF-8''${encodeHeader(item.name)}")
+            return response
+        }
+        if (total == 0L && disposition == "inline") {
+            return textResponse(Response.Status.SERVICE_UNAVAILABLE, "Tệp này không có nội dung để xem trước.")
         }
 
         val rangeResult = parseByteRange(session.headers["range"], total)
