@@ -46,6 +46,7 @@ class ShareHttpServer(
     }
 
     private sealed class RangeResult {
+        data object Full : RangeResult()
         data class Valid(val range: ByteRange) : RangeResult()
         data object Invalid : RangeResult()
     }
@@ -257,7 +258,11 @@ class ShareHttpServer(
             return response
         }
 
-        val range = (rangeResult as? RangeResult.Valid)?.range
+        val range = when (rangeResult) {
+            is RangeResult.Valid -> rangeResult.range
+            RangeResult.Full -> null
+            RangeResult.Invalid -> return textResponse(Response.Status.RANGE_NOT_SATISFIABLE, "Khoảng dữ liệu yêu cầu không hợp lệ.")
+        }
         val start = range?.start ?: 0L
         val length = range?.length ?: total
         val source = resolver.openInputStream(item.uri)
@@ -303,7 +308,7 @@ class ShareHttpServer(
     }
 
     private fun parseByteRange(header: String?, total: Long): RangeResult {
-        if (header.isNullOrBlank()) return RangeResult.Valid(ByteRange(0L, total - 1L))
+        if (header.isNullOrBlank()) return RangeResult.Full
         val match = RANGE_PATTERN.matchEntire(header.trim()) ?: return RangeResult.Invalid
         val startText = match.groupValues[1]
         val endText = match.groupValues[2]
