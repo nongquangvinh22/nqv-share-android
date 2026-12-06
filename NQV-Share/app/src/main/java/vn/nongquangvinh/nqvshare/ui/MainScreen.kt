@@ -1,0 +1,438 @@
+package vn.nongquangvinh.nqvshare.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.StopCircle
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import vn.nongquangvinh.nqvshare.MainActivity
+import vn.nongquangvinh.nqvshare.data.SharedFile
+import vn.nongquangvinh.nqvshare.server.ShareReady
+import vn.nongquangvinh.nqvshare.util.createQrBitmap
+
+private val White = Color(0xFFF6F7FF)
+private val Muted = Color(0xFFB8C2DF)
+private val Glass = Color.White.copy(alpha = 0.105f)
+private val GlassLine = Color.White.copy(alpha = 0.19f)
+
+@Composable
+fun MainScreen(
+    activity: MainActivity,
+    onPickFiles: () -> Unit,
+    onStartSharing: () -> Unit,
+    onStopSharing: () -> Unit,
+    onRemoveFile: (android.net.Uri) -> Unit,
+    onClearError: () -> Unit
+) {
+    var showAbout by remember { mutableStateOf(false) }
+
+    LaunchedEffect(activity.isSharing) {
+        while (activity.isSharing) {
+            activity.refreshProgress()
+            delay(750)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF080D1D), Color(0xFF111A35), Color(0xFF1C1533), Color(0xFF0B1022))
+                )
+            )
+    ) {
+        Box(Modifier.size(230.dp).align(Alignment.TopStart).padding(start = 12.dp, top = 80.dp).blur(75.dp).background(Color(0xFF526FE2).copy(alpha = .28f), CircleShape))
+        Box(Modifier.size(210.dp).align(Alignment.TopEnd).padding(end = 16.dp, top = 210.dp).blur(85.dp).background(Color(0xFF9B67D7).copy(alpha = .25f), CircleShape))
+        Box(Modifier.size(190.dp).align(Alignment.BottomCenter).padding(bottom = 80.dp).blur(80.dp).background(Color(0xFF3C9EBC).copy(alpha = .13f), CircleShape))
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = 18.dp,
+                    end = 18.dp,
+                    top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 10.dp,
+                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 22.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Header(onAbout = { showAbout = true })
+            HeroCard(isSharing = activity.isSharing, isStarting = activity.isStarting, status = activity.statusText)
+
+            AnimatedVisibility(visible = activity.errorText != null) {
+                GlassCard {
+                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("⚠", color = Color(0xFFFFD18B), fontSize = 20.sp)
+                        Column(Modifier.weight(1f)) {
+                            Text("Cần chú ý", color = White, fontWeight = FontWeight.Bold)
+                            Text(activity.errorText.orEmpty(), color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                        }
+                        TextButton(onClick = onClearError) { Text("Đóng") }
+                    }
+                }
+            }
+
+            SectionHeading("Tệp đã chọn", "${activity.selectedFiles.size} tệp")
+            GlassCard {
+                if (activity.selectedFiles.isEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 15.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(Modifier.size(54.dp).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = .10f)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.CloudUpload, contentDescription = null, tint = Color(0xFFC8D6FF), modifier = Modifier.size(28.dp))
+                        }
+                        Text("Chưa có tệp nào", color = White, fontWeight = FontWeight.SemiBold)
+                        Text("Chọn nhiều ảnh, video hoặc tài liệu để gửi đi.", color = Muted, fontSize = 12.sp)
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        activity.selectedFiles.forEach { file ->
+                            SelectedFileRow(file = file, onRemove = { onRemoveFile(file.uri) })
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = onPickFiles,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(52.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = .28f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = White)
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (activity.selectedFiles.isEmpty()) "Chọn tệp từ thiết bị" else "Thêm tệp khác", fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            if (activity.session == null) {
+                Button(
+                    onClick = onStartSharing,
+                    enabled = !activity.isStarting && activity.selectedFiles.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth().height(58.dp).shadow(18.dp, RoundedCornerShape(22.dp), ambientColor = Color(0xFF829BFF).copy(alpha = .24f)),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFB9C8FF),
+                        contentColor = Color(0xFF18234A),
+                        disabledContainerColor = Color.White.copy(alpha = .16f),
+                        disabledContentColor = Muted
+                    )
+                ) {
+                    Icon(Icons.Outlined.Wifi, contentDescription = null)
+                    Spacer(Modifier.width(10.dp))
+                    Text(if (activity.isStarting) "Đang tạo mạng nội bộ…" else "Bắt đầu chia sẻ", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+            } else {
+                ShareSessionCard(
+                    ready = activity.session!!,
+                    onCopy = activity::copyText,
+                    onStop = onStopSharing
+                )
+                if (activity.transfers.isNotEmpty()) {
+                    SectionHeading("Tiến độ tải xuống", "${activity.transfers.size} lượt đang hoạt động")
+                    GlassCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
+                            activity.transfers.forEach { transfer ->
+                                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(transfer.name, color = White, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                                        Text("${transfer.percent}%", color = Color(0xFFC9D5FF), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { (transfer.percent / 100f).coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
+                                        color = Color(0xFF9BB5FF),
+                                        trackColor = Color.White.copy(alpha = .13f)
+                                    )
+                                    Text("${formatBytes(transfer.sent)} / ${formatBytes(transfer.total)}", color = Muted, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text("Chưa có thiết bị nhận nào tải tệp. Tiến độ sẽ xuất hiện tại đây.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Truyền trực tiếp · Không cần Internet", color = Muted.copy(alpha = .9f), fontSize = 11.sp)
+            }
+            Text("© Nông Quang Vinh", color = Color.White.copy(alpha = .55f), fontSize = 11.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+
+    if (showAbout) {
+        AlertDialog(
+            onDismissRequest = { showAbout = false },
+            containerColor = Color(0xFF19223E),
+            titleContentColor = White,
+            textContentColor = Muted,
+            title = { Text("Giới thiệu NQV Share", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("NQV Share giúp gửi ảnh, video và tệp dung lượng lớn giữa các thiết bị trong mạng Wi‑Fi nội bộ, không cần Internet và không làm giảm chất lượng tệp gốc.")
+                    Text("Máy nhận dùng trình duyệt, không cần cài ứng dụng.")
+                    Text("Phiên bản 1.0.0 · Android 10 trở lên")
+                    Text("© Nông Quang Vinh", color = White, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAbout = false }) { Text("Đóng") } }
+        )
+    }
+}
+
+@Composable
+private fun Header(onAbout: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .shadow(15.dp, RoundedCornerShape(18.dp), ambientColor = Color(0xFF9FB6FF).copy(alpha = .25f))
+                .clip(RoundedCornerShape(18.dp))
+                .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .34f), Color.White.copy(alpha = .08f))))
+                .border(1.dp, Color.White.copy(alpha = .28f), RoundedCornerShape(18.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("NQ", color = White, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = (-1).sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("NQV SHARE", color = Color(0xFFC0CDF3), fontSize = 10.sp, letterSpacing = 2.4.sp, fontWeight = FontWeight.Bold)
+            Text("Chia sẻ thật dễ dàng", color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        }
+        IconButton(onClick = onAbout, modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = .09f)).border(1.dp, GlassLine, CircleShape)) {
+            Icon(Icons.Outlined.Info, contentDescription = "Giới thiệu", tint = White)
+        }
+    }
+}
+
+@Composable
+private fun HeroCard(isSharing: Boolean, isStarting: Boolean, status: String) {
+    GlassCard {
+        Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (isSharing) Color(0xFF78E0B0) else Color(0xFF9EB2FF)))
+                Text(if (isSharing) "ĐANG PHÁT MẠNG RIÊNG" else if (isStarting) "ĐANG KHỞI TẠO" else "SẴN SÀNG KẾT NỐI", color = Color(0xFFC6D4FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+            }
+            Text("Chuyển tệp\nkhông mất chất lượng.", color = White, fontSize = 27.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp, letterSpacing = (-.6).sp)
+            Text("Tạo Wi‑Fi nội bộ ngay trên điện thoại. Thiết bị nhận quét mã QR và tải bằng trình duyệt.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FeaturePill("Không Internet")
+                FeaturePill("Không nén gốc")
+                FeaturePill("Không cần app nhận")
+            }
+            Text(status, color = Color.White.copy(alpha = .63f), fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop: () -> Unit) {
+    SectionHeading("Thiết bị nhận kết nối", "Đang hoạt động")
+    GlassCard {
+        Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Wifi, contentDescription = null, tint = Color(0xFFBCCDFF), modifier = Modifier.size(21.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Mạng Wi‑Fi riêng của NQV Share", color = White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            CredentialRow("Tên Wi‑Fi", ready.ssid, onCopy)
+            CredentialRow("Mật khẩu", ready.password, onCopy)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .12f)))
+            Text("Quét hai mã theo thứ tự", color = White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text("1. Quét mã Wi‑Fi để kết nối vào mạng nội bộ. 2. Sau khi kết nối, quét mã trang tải bằng camera hoặc trình quét QR.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QrCard(title = "1 · Kết nối Wi‑Fi", subtitle = "Mã mạng", value = ready.wifiQr, modifier = Modifier.weight(1f))
+                QrCard(title = "2 · Mở trang tải", subtitle = "Mã đường dẫn", value = ready.linkQr, modifier = Modifier.weight(1f))
+            }
+            Text("Đường dẫn tải", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = .20f)).border(1.dp, Color.White.copy(alpha = .12f), RoundedCornerShape(14.dp)).padding(start = 12.dp, end = 5.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(ready.url, color = Color(0xFFD6DFFF), fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                IconButton(onClick = { onCopy(ready.url) }) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Sao chép liên kết", tint = White, modifier = Modifier.size(18.dp)) }
+            }
+            Button(
+                onClick = onStop,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(17.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEC6E83), contentColor = Color.White)
+            ) {
+                Icon(Icons.Outlined.StopCircle, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Dừng chia sẻ", fontWeight = FontWeight.Bold)
+            }
+            Text("Khi dừng, điểm phát Wi‑Fi và liên kết tải sẽ đóng ngay.", color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun QrCard(title: String, subtitle: String, value: String, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(19.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = .075f)),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = .15f))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 11.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(title, color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Image(
+                bitmap = remember(value) { createQrBitmap(value, 300) }.asImageBitmap(),
+                contentDescription = title,
+                modifier = Modifier.size(112.dp).clip(RoundedCornerShape(8.dp)).background(Color.White).padding(5.dp)
+            )
+            Text(subtitle, color = Muted, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun CredentialRow(label: String, value: String, onCopy: (String) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, color = Muted, fontSize = 11.sp)
+            Text(value, color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+        IconButton(onClick = { onCopy(value) }) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Sao chép $label", tint = Color(0xFFCBD6FF), modifier = Modifier.size(18.dp)) }
+    }
+}
+
+@Composable
+private fun SelectedFileRow(file: SharedFile, onRemove: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { }.padding(vertical = 8.dp, horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = .09f)), contentAlignment = Alignment.Center) {
+            val icon = when {
+                file.mimeType.startsWith("image/") -> Icons.Outlined.Image
+                file.mimeType.startsWith("video/") -> Icons.Outlined.Movie
+                else -> Icons.Outlined.Description
+            }
+            Icon(icon, contentDescription = null, tint = Color(0xFFC4D2FF), modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(file.name, color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (file.size >= 0) formatBytes(file.size) else "Dung lượng không xác định", color = Muted, fontSize = 11.sp)
+        }
+        TextButton(onClick = onRemove) { Text("Xóa", color = Color(0xFFFFB7C4), fontSize = 12.sp) }
+    }
+}
+
+@Composable
+private fun SectionHeading(title: String, trailing: String) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(trailing, color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun FeaturePill(text: String) {
+    Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = .09f)).border(1.dp, Color.White.copy(alpha = .10f), CircleShape).padding(horizontal = 9.dp, vertical = 6.dp)) {
+        Text(text, color = Color(0xFFDDE5FF), fontSize = 9.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun GlassCard(content: @Composable () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().shadow(18.dp, RoundedCornerShape(25.dp), ambientColor = Color.Black.copy(alpha = .13f)),
+        shape = RoundedCornerShape(25.dp),
+        colors = CardDefaults.cardColors(containerColor = Glass),
+        border = BorderStroke(1.dp, GlassLine),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Box(Modifier.background(Brush.linearGradient(listOf(Color.White.copy(alpha = .065f), Color.Transparent, Color.Black.copy(alpha = .025f)))).padding(17.dp)) {
+            content()
+        }
+    }
+}
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes < 0) return "Không rõ"
+    if (bytes < 1024) return "$bytes B"
+    val units = arrayOf("KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var index = -1
+    do { value /= 1024.0; index++ } while (value >= 1024 && index < units.lastIndex)
+    return "%.1f %s".format(value, units[index])
+}
