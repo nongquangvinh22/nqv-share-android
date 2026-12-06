@@ -2,21 +2,28 @@ package vn.nongquangvinh.nqvshare
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import vn.nongquangvinh.nqvshare.data.SharedFile
 import vn.nongquangvinh.nqvshare.server.ShareHttpServer
 import vn.nongquangvinh.nqvshare.server.ShareQrPayload
 import vn.nongquangvinh.nqvshare.util.createQrBitmap
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -45,7 +52,9 @@ class CriticalFlowInstrumentedTest {
                 "http://127.0.0.1:${server.listeningPort}/?t=$token"
             )
             assertTrue("Trang nhận tệp phải trả HTML NQV Share", page.contains("NQV Share"))
-            assertTrue("Trang nhận tệp phải có nội dung hướng dẫn", page.contains("Tệp đã sẵn sàng"))
+            assertTrue("Trang nhận phải có vùng xem trước", page.contains("preview-button"))
+            assertTrue("Trang nhận phải giữ bản quyền", page.contains("© Nông Quang Vinh"))
+            assertTrue("Trang nhận phải có nút kính dễ nhận biết", page.contains("glass-action"))
 
             val filesJson = getText(
                 "http://127.0.0.1:${server.listeningPort}/api/files?t=$token"
@@ -70,6 +79,105 @@ class CriticalFlowInstrumentedTest {
     }
 
     @Test
+    fun imageThumbnailAndOriginalVideoRangeAreServedSeparately() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val token = "abcdef0123456789abcdef0123456789"
+        val imageFile = File.createTempFile("nqv-preview-", ".png", context.cacheDir)
+        val videoFile = File.createTempFile("nqv-preview-", ".mp4", context.cacheDir)
+        val originalVideoBytes = ByteArray(96 * 1024) { index -> ((index * 31) % 251).toByte() }
+
+        try {
+            Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(Color.CYAN)
+                FileOutputStream(imageFile).use { compress(Bitmap.CompressFormat.PNG, 100, it) }
+                recycle()
+            }
+            videoFile.writeBytes(originalVideoBytes)
+
+            val files = listOf(
+                SharedFile(Uri.fromFile(imageFile), "anh-thu.png", imageFile.length(), "image/png"),
+                SharedFile(Uri.fromFile(videoFile), "video-thu.mp4", videoFile.length(), "video/mp4")
+            )
+            val server = ShareHttpServer(
+                appContext = context,
+                files = files,
+                accessToken = token,
+                bindAddress = "0.0.0.0",
+                port = 8765
+            )
+
+            try {
+                server.start(5_000, false)
+                val base = "http://127.0.0.1:${server.listeningPort}"
+
+                val thumbnailConnection = openConnection(
+                    "$base/preview/0/thumbnail?t=$token"
+                )
+                val thumbnailBitmap = try {
+                    assertEquals(200, thumbnailConnection.responseCode)
+                    assertTrue(thumbnailConnection.getHeaderField("Content-Type").startsWith("image/jpeg"))
+                    thumbnailConnection.inputStream.use { BitmapFactory.decodeStream(it) }
+                } finally {
+                    thumbnailConnection.disconnect()
+                }
+                assertNotNull("Ảnh thumbnail phải đọc được", thumbnailBitmap)
+                assertTrue("Thumbnail phải được thu nhỏ, không gửi ảnh kích thước gốc", thumbnailBitmap!!.width <= 512)
+                assertTrue("Thumbnail phải được thu nhỏ, không gửi ảnh kích thước gốc", thumbnailBitmap.height <= 512)
+                thumbnailBitmap.recycle()
+
+                val rangeStart = 13
+                val rangeEnd = 92
+                val rangeConnection = openConnection("$base/preview/1/media?t=$token")
+                rangeConnection.setRequestProperty("Range", "bytes=$rangeStart-$rangeEnd")
+                val rangeBody = try {
+                    assertEquals("Video preview phải hỗ trợ HTTP 206", 206, rangeConnection.responseCode)
+                    assertEquals("bytes $rangeStart-$rangeEnd/${originalVideoBytes.size}", rangeConnection.getHeaderField("Content-Range"))
+                    assertEquals("bytes", rangeConnection.getHeaderField("Accept-Ranges"))
+                    rangeConnection.inputStream.use { it.readBytes() }
+                } finally {
+                    rangeConnection.disconnect()
+                }
+                assertArrayEquals(
+                    "Video preview phải trả đúng lát byte của file gốc",
+                    originalVideoBytes.copyOfRange(rangeStart, rangeEnd + 1),
+                    rangeBody
+                )
+
+                val invalidRange = openConnection("$base/preview/1/media?t=$token")
+                invalidRange.setRequestProperty("Range", "bytes=${originalVideoBytes.size + 10}-")
+                try {
+                    assertEquals("Range vượt dung lượng phải trả 416", 416, invalidRange.responseCode)
+                    assertEquals("bytes */${originalVideoBytes.size}", invalidRange.getHeaderField("Content-Range"))
+                } finally {
+                    invalidRange.disconnect()
+                }
+
+                val originalDownload = openConnection("$base/download/1?t=$token")
+                val downloadedBytes = try {
+                    assertEquals(200, originalDownload.responseCode)
+                    assertTrue(
+                        "Tải về từng tệp phải giữ Content-Disposition attachment",
+                        originalDownload.getHeaderField("Content-Disposition").startsWith("attachment;")
+                    )
+                    originalDownload.inputStream.use { it.readBytes() }
+                } finally {
+                    originalDownload.disconnect()
+                }
+                assertArrayEquals(
+                    "Tải về phải giữ nguyên từng byte của video gốc",
+                    originalVideoBytes,
+                    downloadedBytes
+                )
+            } finally {
+                server.stop()
+            }
+        } finally {
+            imageFile.delete()
+            videoFile.delete()
+        }
+    }
+
+    @Test
     fun renderedWifiAndDownloadQrCodesCanBeDecodedBackExactly() {
         val wifiPayload = ShareQrPayload.wifi("NQV; Share, Test", "Vinh:Pass\\123")
         val linkPayload = ShareQrPayload.link(
@@ -81,11 +189,15 @@ class CriticalFlowInstrumentedTest {
         assertEquals(linkPayload, decodeQr(createQrBitmap(linkPayload, 420)))
     }
 
+    private fun openConnection(address: String): HttpURLConnection =
+        (URL(address).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 3_000
+            readTimeout = 5_000
+        }
+
     private fun getText(address: String): String {
-        val connection = URL(address).openConnection() as HttpURLConnection
+        val connection = openConnection(address)
         try {
-            connection.connectTimeout = 3_000
-            connection.readTimeout = 3_000
             assertEquals(200, connection.responseCode)
             return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
