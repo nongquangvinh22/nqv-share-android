@@ -82,14 +82,14 @@ class HotspotController(context: Context) {
                             // Check the listener again before generating or publishing any QR.
                             httpServer.start(SOCKET_READ_TIMEOUT, false)
                             if (!httpServer.isAlive || httpServer.listeningPort != SERVER_PORT) {
-                                httpServer.stop()
+                                httpServer.stopAndClear()
                                 throw IllegalStateException(
                                     "Máy chủ chưa mở được cổng chia sẻ. Hãy dừng phiên cũ, kiểm tra Wi‑Fi rồi thử lại."
                                 )
                             }
 
                             if (reservation !== newReservation) {
-                                httpServer.stop()
+                                httpServer.stopAndClear()
                                 return@Thread
                             }
 
@@ -111,7 +111,7 @@ class HotspotController(context: Context) {
                                 ) {
                                     onReady(ready)
                                 } else {
-                                    httpServer.stop()
+                                    httpServer.stopAndClear()
                                     if (reservation === newReservation) {
                                         stop()
                                         onError("Máy chủ chia sẻ đã dừng trước khi tạo mã QR. Hãy thử bắt đầu chia sẻ lại.")
@@ -139,7 +139,7 @@ class HotspotController(context: Context) {
 
                 override fun onStopped() {
                     val wasActive = reservation != null || server != null
-                    server?.stop()
+                    server?.stopAndClear()
                     server = null
                     reservation = null
                     if (wasActive) {
@@ -151,7 +151,7 @@ class HotspotController(context: Context) {
 
                 override fun onFailed(reason: Int) {
                     reservation = null
-                    server?.stop()
+                    server?.stopAndClear()
                     server = null
 
                     val message = when (reason) {
@@ -183,7 +183,7 @@ class HotspotController(context: Context) {
         reservation = null
 
         try {
-            currentServer?.stop()
+            currentServer?.stopAndClear()
         } catch (_: Exception) {
         }
         try {

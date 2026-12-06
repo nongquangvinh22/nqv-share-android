@@ -2,8 +2,10 @@ package vn.nongquangvinh.nqvshare.ui
 
 import android.net.Uri
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,6 +42,7 @@ class MainScreenLayoutTest {
                 linkQr = "http://192.168.49.1:8765/?t=0123456789abcdef0123456789abcdef"
             )
             activity.isSharing = true
+            activity.errorText = "Lỗi mẫu để kiểm tra nút đóng"
             activity.statusText = "Đang chia sẻ · 1 tệp sẵn sàng"
         }
 
@@ -71,6 +74,42 @@ class MainScreenLayoutTest {
 
         bounds("download_link_row")
         bounds("download_url")
+
+        listOf(
+            "about_button",
+            "dismiss_error_button",
+            "add_file_button",
+            "copy_ssid_button",
+            "copy_password_button",
+            "copy_url_button",
+            "stop_share_button",
+            "remove_file_button"
+        ).forEach(::assertAction)
+
+        composeRule.onNodeWithTag("about_button", useUnmergedTree = true).performClick()
+        assertAction("close_about_button")
+    }
+
+    @Test
+    fun startAndFilePickerActionsAreVisibleAndClickable() {
+        composeRule.runOnIdle {
+            composeRule.activity.selectedFiles.add(
+                SharedFile(
+                    uri = Uri.parse("content://nqv-share-test/second"),
+                    name = "video-test.mp4",
+                    size = 128_000L,
+                    mimeType = "video/mp4"
+                )
+            )
+        }
+        assertAction("about_button")
+        assertAction("add_file_button")
+        assertAction("start_share_button")
+        assertAction("remove_file_button")
+    }
+
+    private fun assertAction(tag: String) {
+        composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertHasClickAction()
     }
 
     private fun bounds(tag: String): Rect {
