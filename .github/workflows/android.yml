@@ -107,7 +107,13 @@ jobs:
             gradle connectedDebugAndroidTest --no-daemon --stacktrace
 
             echo "=== Kết quả benchmark 1 GiB (Android Emulator loopback; không phải tốc độ Wi-Fi thật) ==="
-            adb shell run-as vn.nongquangvinh.nqvshare cat cache/nqv-share-benchmark.txt
+            BENCHMARK_LINE="$(adb logcat -d -v raw -s NQV-Performance:I | grep 'NQV_1GIB_LOOPBACK_BENCHMARK' | tail -n 1)"
+            if [[ -z "$BENCHMARK_LINE" ]]; then
+              echo "Không tìm thấy dòng benchmark 1 GiB trong Android logcat." >&2
+              adb logcat -d -v raw -s NQV-Performance:I >&2
+              exit 1
+            fi
+            echo "$BENCHMARK_LINE"
 
             echo "=== Bố cục điện thoại rộng: 420dp (chạy lại layout tests; stress 1 GiB chỉ chạy một lần) ==="
             adb shell wm size 840x1820
