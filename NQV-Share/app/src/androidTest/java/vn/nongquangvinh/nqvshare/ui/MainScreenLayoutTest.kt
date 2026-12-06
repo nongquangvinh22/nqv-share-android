@@ -74,12 +74,19 @@ class MainScreenLayoutTest {
     }
 
     private fun bounds(tag: String): Rect {
-        // Read every node in the same scroll state. Scrolling each node into
-        // view before measuring would align unrelated cards to the same viewport
-        // position and create a false-positive overlap.
+        // Use unclipped layout coordinates: boundsInRoot is clipped to the
+        // visible viewport, so off-screen children of verticalScroll can appear
+        // as 0x0 even though their measured layout has a real position and size.
         val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
             .fetchSemanticsNode()
-        val bounds = node.boundsInRoot
+        val position = node.positionInRoot
+        val size = node.size
+        val bounds = Rect(
+            left = position.x,
+            top = position.y,
+            right = position.x + size.width,
+            bottom = position.y + size.height
+        )
         assertTrue("Thành phần $tag phải có kích thước dương: $bounds", bounds.width > 0f && bounds.height > 0f)
         return bounds
     }
