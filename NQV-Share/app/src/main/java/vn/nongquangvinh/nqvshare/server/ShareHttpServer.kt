@@ -465,7 +465,7 @@ class ShareHttpServer(
      * to cache and then read it again for the receiver.
      */
     private fun downloadZip(): Response {
-        val pipeInput = PipedInputStream(ZIP_PIPE_BUFFER_BYTES)
+        val pipeInput = ErrorAwarePipedInputStream(ZIP_PIPE_BUFFER_BYTES)
         val pipeOutput = PipedOutputStream(pipeInput)
         val estimatedSize = files.sumOf { it.size.coerceAtLeast(0L) } +
             (files.size.toLong() * ZIP_ENTRY_OVERHEAD_BYTES) + ZIP_END_OVERHEAD_BYTES
@@ -497,6 +497,7 @@ class ShareHttpServer(
                 }
             } catch (error: Exception) {
                 android.util.Log.e("NQV-Share", "Không thể tạo gói ZIP khi đang truyền", error)
+                pipeInput.failure = IOException("Không thể tạo ZIP đầy đủ; hãy thử tải từng tệp.", error)
                 try { pipeOutput.close() } catch (_: Exception) { }
             }
         }, "NQV-Share-ZIP-Producer").apply {
@@ -573,6 +574,28 @@ class ShareHttpServer(
                 }
             }
         )
+    }
+
+    /**
+     * A producer error must not look like a successful EOF to the receiving
+     * client; rethrow it when the pipe closes so the HTTP response is not
+     * terminated with a successful final chunk.
+     */
+    private class ErrorAwarePipedInputStream(bufferSize: Int) : PipedInputStream(bufferSize) {
+        @Volatile
+        var failure: IOException? = null
+
+        override fun read(): Int {
+            val value = super.read()
+            if (value < 0) failure?.let { throw it }
+            return value
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            val count = super.read(buffer, offset, length)
+            if (count < 0) failure?.let { throw it }
+            return count
+        }
     }
 
     /**
