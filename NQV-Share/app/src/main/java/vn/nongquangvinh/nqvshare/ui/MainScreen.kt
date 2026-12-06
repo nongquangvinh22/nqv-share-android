@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -321,20 +323,59 @@ private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .12f)))
             Text("Quét hai mã theo thứ tự", color = White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             Text("1. Quét mã Wi‑Fi để kết nối vào mạng nội bộ. 2. Sau khi kết nối, quét mã trang tải bằng camera hoặc trình quét QR.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                QrCard(title = "1 · Kết nối Wi‑Fi", subtitle = "Mã mạng", value = ready.wifiQr, modifier = Modifier.weight(1f))
-                QrCard(title = "2 · Mở trang tải", subtitle = "Mã đường dẫn", value = ready.linkQr, modifier = Modifier.weight(1f))
+            // Put each QR on its own row on narrow phones so both codes remain large,
+            // square and easy to scan. Use a two-column layout only when there is room.
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                if (maxWidth < 410.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        QrCard(
+                            title = "1 · Kết nối Wi‑Fi",
+                            subtitle = "Quét mã này để vào mạng NQV Share",
+                            value = ready.wifiQr,
+                            modifier = Modifier.fillMaxWidth(),
+                            qrSize = 160.dp
+                        )
+                        QrCard(
+                            title = "2 · Mở trang tải",
+                            subtitle = "Quét sau khi đã kết nối Wi‑Fi",
+                            value = ready.linkQr,
+                            modifier = Modifier.fillMaxWidth(),
+                            qrSize = 160.dp
+                        )
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QrCard(
+                            title = "1 · Kết nối Wi‑Fi",
+                            subtitle = "Mã mạng",
+                            value = ready.wifiQr,
+                            modifier = Modifier.weight(1f),
+                            qrSize = 142.dp
+                        )
+                        QrCard(
+                            title = "2 · Mở trang tải",
+                            subtitle = "Mã đường dẫn",
+                            value = ready.linkQr,
+                            modifier = Modifier.weight(1f),
+                            qrSize = 142.dp
+                        )
+                    }
+                }
             }
             Text("Đường dẫn tải", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             Row(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = .20f)).border(1.dp, Color.White.copy(alpha = .12f), RoundedCornerShape(14.dp)).padding(start = 12.dp, end = 5.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(ready.url, color = Color(0xFFD6DFFF), fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    ready.url,
+                    color = Color(0xFFE1E8FF),
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 3,
+                    overflow = TextOverflow.Clip
+                )
                 IconButton(onClick = { onCopy(ready.url) }) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Sao chép liên kết", tint = White, modifier = Modifier.size(18.dp)) }
             }
             Button(
@@ -353,25 +394,49 @@ private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop
 }
 
 @Composable
-private fun QrCard(title: String, subtitle: String, value: String, modifier: Modifier = Modifier) {
+private fun QrCard(
+    title: String,
+    subtitle: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    qrSize: Dp = 150.dp
+) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(19.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = .075f)),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = .15f))
+        shape = RoundedCornerShape(21.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = .085f)),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = .19f))
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 11.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Text(title, color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Image(
-                bitmap = remember(value) { createQrBitmap(value, 300) }.asImageBitmap(),
-                contentDescription = title,
-                modifier = Modifier.size(112.dp).clip(RoundedCornerShape(8.dp)).background(Color.White).padding(5.dp)
+            Text(
+                title,
+                color = White,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 2
             )
-            Text(subtitle, color = Muted, fontSize = 10.sp)
+            Image(
+                bitmap = remember(value) { createQrBitmap(value, 420) }.asImageBitmap(),
+                contentDescription = title,
+                modifier = Modifier
+                    .size(qrSize)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White)
+                    .padding(8.dp)
+            )
+            Text(
+                subtitle,
+                color = Color(0xFFD0D9F4),
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
         }
     }
 }
