@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -153,7 +155,7 @@ fun MainScreen(
                         Text("Chọn nhiều ảnh, video hoặc tài liệu để gửi đi.", color = Muted, fontSize = 12.sp)
                     }
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         activity.selectedFiles.forEach { file ->
                             SelectedFileRow(file = file, onRemove = { onRemoveFile(file.uri) })
                         }
@@ -161,7 +163,7 @@ fun MainScreen(
                 }
                 OutlinedButton(
                     onClick = onPickFiles,
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(52.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(54.dp),
                     shape = RoundedCornerShape(18.dp),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = .28f)),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = White)
@@ -278,6 +280,7 @@ private fun Header(onAbout: () -> Unit) {
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun HeroCard(isSharing: Boolean, isStarting: Boolean, status: String) {
     GlassCard {
         Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -285,9 +288,14 @@ private fun HeroCard(isSharing: Boolean, isStarting: Boolean, status: String) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(if (isSharing) Color(0xFF78E0B0) else Color(0xFF9EB2FF)))
                 Text(if (isSharing) "ĐANG PHÁT MẠNG RIÊNG" else if (isStarting) "ĐANG KHỞI TẠO" else "SẴN SÀNG KẾT NỐI", color = Color(0xFFC6D4FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
             }
-            Text("Chuyển tệp\nkhông mất chất lượng.", color = White, fontSize = 27.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp, letterSpacing = (-.6).sp)
+            Text("Chuyển tệp\nkhông mất chất lượng.", color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp, letterSpacing = (-.4).sp, modifier = Modifier.fillMaxWidth())
             Text("Tạo Wi‑Fi nội bộ ngay trên điện thoại. Thiết bị nhận quét mã QR và tải bằng trình duyệt.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                maxItemsInEachRow = 2
+            ) {
                 FeaturePill("Không Internet")
                 FeaturePill("Không nén gốc")
                 FeaturePill("Không cần app nhận")
@@ -312,7 +320,11 @@ private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .12f)))
             Text("Quét hai mã theo thứ tự", color = White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             Text("1. Quét mã Wi‑Fi để kết nối vào mạng nội bộ. 2. Sau khi kết nối, quét mã trang tải bằng camera hoặc trình quét QR.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 QrCard(title = "1 · Kết nối Wi‑Fi", subtitle = "Mã mạng", value = ready.wifiQr, modifier = Modifier.weight(1f))
                 QrCard(title = "2 · Mở trang tải", subtitle = "Mã đường dẫn", value = ready.linkQr, modifier = Modifier.weight(1f))
             }
@@ -368,7 +380,7 @@ private fun CredentialRow(label: String, value: String, onCopy: (String) -> Unit
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, color = Muted, fontSize = 11.sp)
-            Text(value, color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(value, color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
         }
         IconButton(onClick = { onCopy(value) }) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Sao chép $label", tint = Color(0xFFCBD6FF), modifier = Modifier.size(18.dp)) }
     }
@@ -377,7 +389,7 @@ private fun CredentialRow(label: String, value: String, onCopy: (String) -> Unit
 @Composable
 private fun SelectedFileRow(file: SharedFile, onRemove: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { }.padding(vertical = 8.dp, horizontal = 2.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).padding(vertical = 10.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -390,7 +402,7 @@ private fun SelectedFileRow(file: SharedFile, onRemove: () -> Unit) {
             Icon(icon, contentDescription = null, tint = Color(0xFFC4D2FF), modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(file.name, color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(file.name, color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
             Text(if (file.size >= 0) formatBytes(file.size) else "Dung lượng không xác định", color = Muted, fontSize = 11.sp)
         }
         TextButton(onClick = onRemove) { Text("Xóa", color = Color(0xFFFFB7C4), fontSize = 12.sp) }
@@ -401,14 +413,14 @@ private fun SelectedFileRow(file: SharedFile, onRemove: () -> Unit) {
 private fun SectionHeading(title: String, trailing: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        Text(trailing, color = Muted, fontSize = 11.sp)
+        Text(trailing, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 private fun FeaturePill(text: String) {
-    Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = .09f)).border(1.dp, Color.White.copy(alpha = .10f), CircleShape).padding(horizontal = 9.dp, vertical = 6.dp)) {
-        Text(text, color = Color(0xFFDDE5FF), fontSize = 9.sp, fontWeight = FontWeight.Medium)
+    Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = .09f)).border(1.dp, Color.White.copy(alpha = .10f), CircleShape).padding(horizontal = 10.dp, vertical = 7.dp)) {
+        Text(text, color = Color(0xFFE5EBFF), fontSize = 10.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -421,7 +433,13 @@ private fun GlassCard(content: @Composable () -> Unit) {
         border = BorderStroke(1.dp, GlassLine),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Box(Modifier.background(Brush.linearGradient(listOf(Color.White.copy(alpha = .065f), Color.Transparent, Color.Black.copy(alpha = .025f)))).padding(17.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .065f), Color.Transparent, Color.Black.copy(alpha = .025f))))
+                .padding(17.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             content()
         }
     }
