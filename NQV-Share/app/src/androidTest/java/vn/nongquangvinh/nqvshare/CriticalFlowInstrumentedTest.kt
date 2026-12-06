@@ -346,11 +346,15 @@ class CriticalFlowInstrumentedTest {
                     val elapsedSeconds = elapsedNanos.toDouble() / 1_000_000_000.0
                     val megabytesPerSecond = totalReceived.toDouble() / 1_000_000.0 / elapsedSeconds
                     val mebibytesPerSecond = totalReceived.toDouble() / (1024.0 * 1024.0) / elapsedSeconds
-                    System.out.println(
+                    val benchmarkLine =
                         "NQV_1GIB_LOOPBACK_BENCHMARK: ${"%.2f".format(megabytesPerSecond)} MB/s " +
                             "(${"%.2f".format(mebibytesPerSecond)} MiB/s; " +
                             "$rangeCount parallel HTTP Range requests; 1 GiB; Android Emulator loopback)"
-                    )
+                    // Persist the measured line inside the target app's cache so CI
+                    // can retrieve it with adb run-as after instrumentation finishes.
+                    File(context.cacheDir, "nqv-share-benchmark.txt").writeText(benchmarkLine)
+                    System.out.println(benchmarkLine)
+                    android.util.Log.i("NQV-Performance", benchmarkLine)
                 } finally {
                     executor.shutdownNow()
                 }
