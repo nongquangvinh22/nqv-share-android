@@ -2,10 +2,8 @@ package vn.nongquangvinh.nqvshare.ui
 
 import android.net.Uri
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -76,9 +74,10 @@ class MainScreenLayoutTest {
     }
 
     private fun bounds(tag: String): Rect {
+        // Read every node in the same scroll state. Scrolling each node into
+        // view before measuring would align unrelated cards to the same viewport
+        // position and create a false-positive overlap.
         val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
-            .performScrollTo()
-            .assertIsDisplayed()
             .fetchSemanticsNode()
         val bounds = node.boundsInRoot
         assertTrue("Thành phần $tag phải có kích thước dương: $bounds", bounds.width > 0f && bounds.height > 0f)
