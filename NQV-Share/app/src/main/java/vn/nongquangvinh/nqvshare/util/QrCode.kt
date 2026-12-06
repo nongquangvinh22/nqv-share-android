@@ -7,9 +7,13 @@ import com.google.zxing.qrcode.QRCodeWriter
 import java.nio.charset.StandardCharsets
 
 fun createQrBitmap(value: String, size: Int = 420): Bitmap {
+    require(value.isNotBlank()) { "Không thể tạo mã QR từ nội dung trống." }
+    require(size >= 256) { "Kích thước mã QR phải từ 256 px trở lên." }
+
     val hints = mapOf(
         EncodeHintType.CHARACTER_SET to StandardCharsets.UTF_8.name(),
-        EncodeHintType.MARGIN to 2
+        // Four modules of quiet zone improve camera detection after UI scaling.
+        EncodeHintType.MARGIN to 4
     )
     val matrix = QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, size, size, hints)
     return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
