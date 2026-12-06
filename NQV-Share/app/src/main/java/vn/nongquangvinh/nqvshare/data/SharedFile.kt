@@ -10,12 +10,20 @@ data class SharedFile(
     val mimeType: String
 )
 
+/** Tốc độ trung bình tính từ số byte đã gửi thành công qua socket. */
 data class TransferProgress(
     val id: String,
     val name: String,
     val sent: Long,
-    val total: Long
+    val total: Long,
+    val speedBytesPerSecond: Long = 0L,
+    val elapsedMillis: Long = 0L,
+    val complete: Boolean = false
 ) {
     val percent: Int
-        get() = if (total <= 0L) 0 else ((sent.coerceAtMost(total) * 100L) / total).toInt()
+        get() = if (total <= 0L) 0 else
+            ((sent.coerceAtMost(total).toDouble() / total.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+
+    val speedMegabytesPerSecond: Double
+        get() = speedBytesPerSecond.toDouble() / (1024.0 * 1024.0)
 }
