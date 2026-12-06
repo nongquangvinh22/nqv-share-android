@@ -21,7 +21,7 @@ data class TransferProgress(
     val complete: Boolean = false
 ) {
     val percent: Int
-        get() = if (total <= 0L) 0 else
+        get() = if (complete) 100 else if (total <= 0L) 0 else
             ((sent.coerceAtMost(total).toDouble() / total.toDouble()) * 100.0).toInt().coerceIn(0, 100)
 
     val speedMegabytesPerSecond: Double
