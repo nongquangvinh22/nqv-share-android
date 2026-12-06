@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -165,7 +166,7 @@ fun MainScreen(
                 }
                 OutlinedButton(
                     onClick = onPickFiles,
-                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(54.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(54.dp).testTag("add_file_button"),
                     shape = RoundedCornerShape(18.dp),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = .28f)),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = White)
@@ -290,17 +291,17 @@ private fun HeroCard(isSharing: Boolean, isStarting: Boolean, status: String) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(if (isSharing) Color(0xFF78E0B0) else Color(0xFF9EB2FF)))
                 Text(if (isSharing) "ĐANG PHÁT MẠNG RIÊNG" else if (isStarting) "ĐANG KHỞI TẠO" else "SẴN SÀNG KẾT NỐI", color = Color(0xFFC6D4FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
             }
-            Text("Chuyển tệp\nkhông mất chất lượng.", color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp, letterSpacing = (-.4).sp, modifier = Modifier.fillMaxWidth())
-            Text("Tạo Wi‑Fi nội bộ ngay trên điện thoại. Thiết bị nhận quét mã QR và tải bằng trình duyệt.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+            Text("Chuyển tệp\nkhông mất chất lượng.", color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp, letterSpacing = (-.4).sp, modifier = Modifier.fillMaxWidth().testTag("hero_title"))
+            Text("Tạo Wi‑Fi nội bộ ngay trên điện thoại. Thiết bị nhận quét mã QR và tải bằng trình duyệt.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.testTag("hero_description"))
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 maxItemsInEachRow = 2
             ) {
-                FeaturePill("Không Internet")
-                FeaturePill("Không nén gốc")
-                FeaturePill("Không cần app nhận")
+                FeaturePill("Không Internet", "feature_no_internet")
+                FeaturePill("Không nén gốc", "feature_no_compression")
+                FeaturePill("Không cần app nhận", "feature_no_receiver_app")
             }
             Text(status, color = Color.White.copy(alpha = .63f), fontSize = 11.sp)
         }
@@ -332,6 +333,7 @@ private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop
                             title = "1 · Kết nối Wi‑Fi",
                             subtitle = "Quét mã này để vào mạng NQV Share",
                             value = ready.wifiQr,
+                            tag = "qr_wifi_card",
                             modifier = Modifier.fillMaxWidth(),
                             qrSize = 160.dp
                         )
@@ -339,6 +341,7 @@ private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop
                             title = "2 · Mở trang tải",
                             subtitle = "Quét sau khi đã kết nối Wi‑Fi",
                             value = ready.linkQr,
+                            tag = "qr_link_card",
                             modifier = Modifier.fillMaxWidth(),
                             qrSize = 160.dp
                         )
@@ -349,6 +352,7 @@ private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop
                             title = "1 · Kết nối Wi‑Fi",
                             subtitle = "Mã mạng",
                             value = ready.wifiQr,
+                            tag = "qr_wifi_card",
                             modifier = Modifier.weight(1f),
                             qrSize = 142.dp
                         )
@@ -356,6 +360,7 @@ private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop
                             title = "2 · Mở trang tải",
                             subtitle = "Mã đường dẫn",
                             value = ready.linkQr,
+                            tag = "qr_link_card",
                             modifier = Modifier.weight(1f),
                             qrSize = 142.dp
                         )
@@ -364,7 +369,7 @@ private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop
             }
             Text("Đường dẫn tải", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = .20f)).border(1.dp, Color.White.copy(alpha = .12f), RoundedCornerShape(14.dp)).padding(start = 12.dp, end = 5.dp, top = 6.dp, bottom = 6.dp),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = .20f)).border(1.dp, Color.White.copy(alpha = .12f), RoundedCornerShape(14.dp)).padding(start = 12.dp, end = 5.dp, top = 6.dp, bottom = 6.dp).testTag("download_link_row"),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -372,7 +377,7 @@ private fun ShareSessionCard(ready: ShareReady, onCopy: (String) -> Unit, onStop
                     color = Color(0xFFE1E8FF),
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).testTag("download_url"),
                     maxLines = 3,
                     overflow = TextOverflow.Clip
                 )
@@ -398,11 +403,12 @@ private fun QrCard(
     title: String,
     subtitle: String,
     value: String,
+    tag: String,
     modifier: Modifier = Modifier,
     qrSize: Dp = 150.dp
 ) {
     Card(
-        modifier = modifier,
+        modifier = modifier.testTag(tag),
         shape = RoundedCornerShape(21.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = .085f)),
         border = BorderStroke(1.dp, Color.White.copy(alpha = .19f))
@@ -455,7 +461,7 @@ private fun CredentialRow(label: String, value: String, onCopy: (String) -> Unit
 @Composable
 private fun SelectedFileRow(file: SharedFile, onRemove: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).padding(vertical = 10.dp, horizontal = 2.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).padding(vertical = 10.dp, horizontal = 2.dp).testTag("selected_file_row"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -468,8 +474,8 @@ private fun SelectedFileRow(file: SharedFile, onRemove: () -> Unit) {
             Icon(icon, contentDescription = null, tint = Color(0xFFC4D2FF), modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(file.name, color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
-            Text(if (file.size >= 0) formatBytes(file.size) else "Dung lượng không xác định", color = Muted, fontSize = 11.sp)
+            Text(file.name, color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp, modifier = Modifier.testTag("selected_file_name"))
+            Text(if (file.size >= 0) formatBytes(file.size) else "Dung lượng không xác định", color = Muted, fontSize = 11.sp, modifier = Modifier.testTag("selected_file_size"))
         }
         TextButton(onClick = onRemove) { Text("Xóa", color = Color(0xFFFFB7C4), fontSize = 12.sp) }
     }
@@ -484,8 +490,8 @@ private fun SectionHeading(title: String, trailing: String) {
 }
 
 @Composable
-private fun FeaturePill(text: String) {
-    Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = .09f)).border(1.dp, Color.White.copy(alpha = .10f), CircleShape).padding(horizontal = 10.dp, vertical = 7.dp)) {
+private fun FeaturePill(text: String, tag: String) {
+    Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = .09f)).border(1.dp, Color.White.copy(alpha = .10f), CircleShape).padding(horizontal = 10.dp, vertical = 7.dp).testTag(tag)) {
         Text(text, color = Color(0xFFE5EBFF), fontSize = 10.sp, fontWeight = FontWeight.Medium)
     }
 }
