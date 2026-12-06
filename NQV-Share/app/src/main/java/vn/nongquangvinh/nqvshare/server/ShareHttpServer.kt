@@ -532,21 +532,6 @@ class ShareHttpServer(
         }
     }
 
-    private fun trackedDownload(name: String, mime: String, total: Long, source: InputStream): Response {
-        val buffered = BufferedInputStream(source, TRANSFER_BUFFER_BYTES)
-        val response = trackedResponse(
-            name = name,
-            mime = mime,
-            total = total.coerceAtLeast(0L),
-            source = buffered,
-            status = Response.Status.OK
-        )
-        response.addHeader("Content-Disposition", "attachment; filename*=UTF-8''${encodeHeader(name)}")
-        response.addHeader("X-Content-Type-Options", "nosniff")
-        response.addHeader("Cache-Control", "no-store")
-        return response
-    }
-
     private fun trackedResponse(
         name: String,
         mime: String,
